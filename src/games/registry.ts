@@ -1,4 +1,4 @@
-import { Blocks, Grid2X2, Grid3X3, Puzzle, Route } from 'lucide-react'
+import { Blocks, Cherry, Grid2X2, Grid3X3, Puzzle, Route } from 'lucide-react'
 import mergeArtwork from '../assets/merge.png'
 import snakeArtwork from '../assets/snake.png'
 import blocksArtwork from '../assets/blocks.png'
@@ -11,6 +11,8 @@ import { Snake } from './Snake'
 import { Sudoku } from './Sudoku'
 import { SlidingPuzzle } from './SlidingPuzzle'
 import { clearSavedPuzzle } from './sliding/storage'
+import { HappyMatch } from './HappyMatch'
+import { clearSavedMatchRound } from './match3/storage'
 import type { GameModule } from './types'
 
 export const gameRegistry: readonly GameModule[] = [
@@ -19,4 +21,5 @@ export const gameRegistry: readonly GameModule[] = [
   { id: 'blocks', title: '俄罗斯方块', description: '摆放下落方块，填满整行', icon: Blocks, component: FallingBlocks, clearSavedRound: clearSavedBlocks, hasLevels: false, category: '方块消除', color: 'blue', artwork: blocksArtwork },
   { id: 'sudoku', title: '数独闯关', description: '任选关卡，解开九宫格', icon: Grid3X3, component: Sudoku, hasLevels: true, category: '逻辑推理', color: 'purple', artwork: sudokuArtwork },
   { id: 'sliding-puzzle', title: '数字华容道', description: '滑动数字归位，挑战三种棋盘', icon: Puzzle, component: SlidingPuzzle, clearSavedRound: clearSavedPuzzle, hasLevels: false, category: '数字益智', color: 'amber' },
+  { id: 'happy-match', title: '开心消消乐', description: '交换水果连消，挑战十二道关卡', icon: Cherry, component: HappyMatch, clearSavedRound: clearSavedMatchRound, hasLevels: true, category: '三消闯关', color: 'green' },
 ]

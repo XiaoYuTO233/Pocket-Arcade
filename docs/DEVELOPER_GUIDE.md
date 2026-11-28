@@ -38,6 +38,8 @@ Pocket-Arcade/                      Android 合集的项目根目录
 │   │   ├── snake/              贪吃蛇规则、计时、绘制和专用样式
 │   │   ├── SlidingPuzzle.tsx   数字华容道棋盘、难度与触控界面
 │   │   ├── sliding/            华容道规则、存档、计时和专用样式
+│   │   ├── HappyMatch.tsx      开心消消乐选关、棋盘与触控界面
+│   │   ├── match3/             三消规则、十二关配置、存档和动画控制
 │   │   └── PlaceholderGame.tsx 共用预览页，供未完成的游戏使用
 │   ├── data/sudokuLevels.ts    数独关卡题库
 │   ├── services/
@@ -49,6 +51,7 @@ Pocket-Arcade/                      Android 合集的项目根目录
 ├── docs/                       开发者文档
 ├── scripts/verify-sudoku.mjs   数独题库校验
 ├── scripts/sliding.test.ts     数字华容道规则、存档与生命周期测试
+├── scripts/match3.test.ts      三消、特效、关卡和动画存档测试
 ├── vite.config.ts              前端构建、相对路径和离线策略
 ├── capacitor.config.ts         Android WebView 打包配置
 ├── android/                    原生外壳、Gradle、清单和图标
@@ -233,6 +236,7 @@ export const gameRegistry: readonly GameModule[] = [
 | 最高分、关卡进度和通用存储格式 | [storage.ts](../src/services/storage.ts) |
 | 贪吃蛇方向输入、规则和绘制 | [Snake.tsx](../src/games/Snake.tsx) · [engine.ts](../src/games/snake/engine.ts) · [canvas.ts](../src/games/snake/canvas.ts) |
 | 数字华容道棋盘、触控和存档 | [SlidingPuzzle.tsx](../src/games/SlidingPuzzle.tsx) · [engine.ts](../src/games/sliding/engine.ts) · [storage.ts](../src/games/sliding/storage.ts) |
+| 开心消消乐关卡、特效和存档 | [HappyMatch.tsx](../src/games/HappyMatch.tsx) · [engine.ts](../src/games/match3/engine.ts) · [levels.ts](../src/games/match3/levels.ts) |
 | 俄罗斯方块棋盘、按钮和样式 | [FallingBlocks.tsx](../src/games/FallingBlocks.tsx) · [blocks.css](../src/games/blocks/blocks.css) |
 | 数独选关、填格和计时 | [Sudoku.tsx](../src/games/Sudoku.tsx) · [PlaySudoku.tsx](../src/games/sudoku/PlaySudoku.tsx) · [progress.ts](../src/games/sudoku/progress.ts) |
 
@@ -359,6 +363,18 @@ npm run verify:sudoku
 `sliding/storage.ts` 将带 `version: 1` 的盘面保存到 `round`，包括 `size`、`tiles`、`moves`、`elapsedMs` 和 `phase`。读取时校验排列完整性、可解性、计数和阶段一致性，损坏存档会回退到新局。运行中的存档恢复为暂停状态。`size` 保存所选棋盘阶数，`records:<size>` 分别保存该阶数的通关次数、最少步数和最短毫秒数。后两者取更小值，不使用通用最高分接口。重开仅清除 `round`，不删除难度或纪录；恢复已完成盘面不会重复累计通关。
 
 运行 `npm run verify:sliding` 检查 1500 个固定种子随机盘面、移动边界、奇偶性、存档校验、最小纪录、后台暂停及手动重开。触控、键盘和样式修改后，应在生产预览中复查三种尺寸、深浅主题、续局、通关和换局确认。
+
+## 开心消消乐规则和存档
+
+入口是 `src/games/HappyMatch.tsx`，注册 ID 为 `happy-match`，哈希入口为 `#/games/happy-match`。`match3/levels.ts` 定义十二关的稳定 ID、配色数量、初始步数、目标分、收集目标和冰块位置。第 1 关默认开放，其余需通关上一关。后续新增关卡时保留已有 ID 与题目对应，避免影响存档。
+
+`match3/engine.ts` 使用 7×7 棋盘，数值 `0..5` 表示六种水果，`6..11` 表示对应颜色的横向条纹，`12..17` 表示纵向条纹，`18` 表示彩虹。`findRuns()` 扫描横纵连续同色，`resolveMatchSwap()` 校验相邻交换并一次计算完整连消：清除、特效连锁、冰块清除、下落、补充和目标判定。四连留下条纹，五连留下彩虹；交换特效也可直接激活。每层连消按清除格数乘以 30 再乘连消层数计分。无效交换不扣步数；最后一步达标优先判定胜利。新棋盘没有预先匹配且至少有一步可用交换，死局自动重新整理。随机生成和连消均有次数上限及稳定棋盘回退，避免异常随机源导致死循环。
+
+`match3/controller.ts` 在动画开始前保存完整回合结果，并记录通关、最高分与星级；界面再按帧显示消除。动画期间锁定交换，暂停或退出时取消动画并采用已结算状态，避免丢步或重复计分。卸载清理计时器、页面与原生监听。顶部重开和结算页重玩会先 `dispose(false)`，再清除本局，防止旧控制器在卸载时把旧盘面写回。
+
+`match3/storage.ts` 按 `round:<levelId>` 保存 `version: 1` 的完整盘面、冰块、累计收集、得分、剩余步数和阶段。读取时校验棋盘数值、稳定状态、阶段与目标的一致性，运行中的存档恢复为暂停；无效存档开新局。`active-level` 保存上次关卡，`best:<levelId>` 保存最佳分与最多星数，通关使用通用的 `completeLevel()`。返回选关保留该关存档并清空活动关卡。重开只清除活动关卡的本局，各关纪录和解锁状态保留。
+
+运行 `npm run verify:match3` 检查十二关初盘、无效交换、四连五连、特效连锁、收集和冰块目标、最后一步通关、连续回合、异常存档、动画退出与重开。修改交互后，在生产构建中复查点按、滑动、键盘、暂停续局、胜负重玩、下一关、关卡解锁、深浅主题及手机窄屏。
 
 ## Android 打包和离线验证
 
