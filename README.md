@@ -1,8 +1,10 @@
 # 口袋街机 Pocket Arcade
 
-基于 React、Vite、TypeScript、Tailwind CSS 与 Capacitor 的离线 Android 小游戏合集。包含大厅、全局主题和音效设置、统一导航，以及可玩的 2048 无限撤销版、数独闯关、俄罗斯方块和贪吃蛇。
+基于 React、Vite、TypeScript、Tailwind CSS 与 Capacitor 的离线 Android 小游戏合集。包含大厅、全局主题和音效设置、统一导航，以及可玩的 2048 无限撤销版、数独闯关、俄罗斯方块、贪吃蛇和数字华容道。
 
-游戏安装包、项目结构和新游戏接入示例均可在仓库中查看。 [调试 APK](pocket-arcade-debug.apk) · [开发者指引](docs/DEVELOPER_GUIDE.md)
+游戏安装包、项目结构和新游戏接入示例均可在仓库中查看。 [正式 APK](pocket-arcade-release.apk) · [调试 APK](pocket-arcade-debug.apk) · [SHA-256 校验值](SHA256SUMS) · [开发者指引](docs/DEVELOPER_GUIDE.md)
+
+当前版本为 **0.2.0**（Android `versionCode` 为 `2`）。仓库中的两个 APK 均沿用原签名，可覆盖安装相同应用标识与签名的旧版并保留存档。日常安装推荐正式 APK。
 
 ## 2048 无限撤销版
 
@@ -30,6 +32,14 @@
 
 开局每格移动间隔为 **420 毫秒**，吃到第一个食物后约为 **399 毫秒**。按每秒移动的格数计算，开局速度为初版的一半，每次吃到食物带来的速度增量为初版的三分之二。
 
+## 数字华容道
+
+提供 3×3 入门、4×4 经典和 5×5 挑战三种棋盘。点按空格旁的方块，或将相邻方块朝空格滑动，把数字从左到右、从上到下依次归位，最后将空格留在右下角。键盘方向键可移动空格。新局会校验排列奇偶性，保证有解且尚未完成。
+
+第一步有效移动后开始计时。每次移动自动保存，返回大厅、关闭页面或切到后台会保存并暂停，重新进入后点击「继续游戏」恢复。每种棋盘分别记录通关次数、最少步数和最短用时。「换一局」、切换难度和顶部重开均保留长期纪录；进行中的盘面在换局或切换难度前会提示确认。
+
+运行 `npm run verify:sliding` 验证随机盘面的可解性、移动边界、存档校验、计时暂停和重开行为。
+
 ## 本地开发
 
 使用 Node.js 20.19+ 或 22.12+。
@@ -52,6 +62,8 @@ npm run android:apk
 ```
 
 调试 APK 生成于 `android/app/build/outputs/apk/debug/app-debug.apk`。首次构建需要下载 npm 和 Gradle 依赖，应用运行时使用 APK 内的资源。Android 工程锁定竖屏；系统返回键在游戏页返回大厅。
+
+构建原签名安装包时，通过环境变量提供 `POCKET_ARCADE_KEYSTORE`（PKCS#12 文件的绝对路径）、`POCKET_ARCADE_STORE_PASSWORD`、`POCKET_ARCADE_KEY_ALIAS` 和 `POCKET_ARCADE_KEY_PASSWORD`。配置后，`npm run android:release` 生成签名正式包 `android/app/build/outputs/apk/release/app-release.apk`，`npm run android:apk` 也会使用同一签名。未提供签名变量时仍可构建普通调试包，正式构建则输出未签名包。密钥和密码不要提交到仓库。
 
 也可以运行 `npm run android:sync` 同步资源，再用 `npm run android:open` 在 Android Studio 中打开。Windows 命令行可在同步后进入 `android` 目录运行 `gradlew.bat assembleDebug`。
 

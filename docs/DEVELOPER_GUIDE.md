@@ -36,6 +36,8 @@ Pocket-Arcade/                      Android 合集的项目根目录
 │   │   ├── blocks/             俄罗斯方块规则、计时和自动存档
 │   │   ├── Snake.tsx           贪吃蛇的 Canvas 棋盘、模式与触控界面
 │   │   ├── snake/              贪吃蛇规则、计时、绘制和专用样式
+│   │   ├── SlidingPuzzle.tsx   数字华容道棋盘、难度与触控界面
+│   │   ├── sliding/            华容道规则、存档、计时和专用样式
 │   │   └── PlaceholderGame.tsx 共用预览页，供未完成的游戏使用
 │   ├── data/sudokuLevels.ts    数独关卡题库
 │   ├── services/
@@ -46,9 +48,11 @@ Pocket-Arcade/                      Android 合集的项目根目录
 ├── public/licenses/            随应用分发的第三方许可
 ├── docs/                       开发者文档
 ├── scripts/verify-sudoku.mjs   数独题库校验
+├── scripts/sliding.test.ts     数字华容道规则、存档与生命周期测试
 ├── vite.config.ts              前端构建、相对路径和离线策略
 ├── capacitor.config.ts         Android WebView 打包配置
 ├── android/                    原生外壳、Gradle、清单和图标
+├── pocket-arcade-release.apk   仓库分发的原签名正式安装包
 └── pocket-arcade-debug.apk     仓库分发的调试安装包
 ```
 
@@ -228,6 +232,7 @@ export const gameRegistry: readonly GameModule[] = [
 | 音效音高和节奏 | `patterns` 和 `playNotes()` · [audio.ts](../src/services/audio.ts) |
 | 最高分、关卡进度和通用存储格式 | [storage.ts](../src/services/storage.ts) |
 | 贪吃蛇方向输入、规则和绘制 | [Snake.tsx](../src/games/Snake.tsx) · [engine.ts](../src/games/snake/engine.ts) · [canvas.ts](../src/games/snake/canvas.ts) |
+| 数字华容道棋盘、触控和存档 | [SlidingPuzzle.tsx](../src/games/SlidingPuzzle.tsx) · [engine.ts](../src/games/sliding/engine.ts) · [storage.ts](../src/games/sliding/storage.ts) |
 | 俄罗斯方块棋盘、按钮和样式 | [FallingBlocks.tsx](../src/games/FallingBlocks.tsx) · [blocks.css](../src/games/blocks/blocks.css) |
 | 数独选关、填格和计时 | [Sudoku.tsx](../src/games/Sudoku.tsx) · [PlaySudoku.tsx](../src/games/sudoku/PlaySudoku.tsx) · [progress.ts](../src/games/sudoku/progress.ts) |
 
@@ -345,6 +350,16 @@ npm run verify:sudoku
 
 当前速度为 `startSpeed + foodSpeed`，每格间隔为 `1000 / (startSpeed + foodSpeed)`。开局为 420 毫秒，吃到第一个食物后约为 398.93 毫秒。从第 17 个食物起，每格间隔稳定在约 132.63 毫秒，约每秒 7.54 格。经典和穿墙模式共用这一速度曲线。
 
+## 数字华容道规则和存档
+
+入口是 `src/games/SlidingPuzzle.tsx`，注册 ID 为 `sliding-puzzle`，哈希入口为 `#/games/sliding-puzzle`。`sliding/engine.ts` 管理 3、4、5 阶数字排列、相邻移动、胜利判断和时间格式化。新局使用 Fisher–Yates 洗牌，再通过逆序数与空格行位置校正奇偶性，保证盘面可解；完成盘面不会作为新局出现。一次点按或滑动只移动一个与空格相邻的方块，方向键移动空格，第一步有效移动后开始计时。
+
+`sliding/controller.ts` 管理 `ready`、`playing`、`paused` 和 `won` 四个阶段。使用单调时钟累计有效游玩时间，每次移动及每半秒保存一次；返回大厅、页面隐藏和原生后台事件都会暂停。离开时释放计时器、页面监听与 Capacitor 监听。顶部重开前通过 `registerActiveRoundReset` 停止旧控制器且不回写，再由 `clearSavedPuzzle()` 清除本局，避免卸载时覆盖已清空的存档。
+
+`sliding/storage.ts` 将带 `version: 1` 的盘面保存到 `round`，包括 `size`、`tiles`、`moves`、`elapsedMs` 和 `phase`。读取时校验排列完整性、可解性、计数和阶段一致性，损坏存档会回退到新局。运行中的存档恢复为暂停状态。`size` 保存所选棋盘阶数，`records:<size>` 分别保存该阶数的通关次数、最少步数和最短毫秒数。后两者取更小值，不使用通用最高分接口。重开仅清除 `round`，不删除难度或纪录；恢复已完成盘面不会重复累计通关。
+
+运行 `npm run verify:sliding` 检查 1500 个固定种子随机盘面、移动边界、奇偶性、存档校验、最小纪录、后台暂停及手动重开。触控、键盘和样式修改后，应在生产预览中复查三种尺寸、深浅主题、续局、通关和换局确认。
+
 ## Android 打包和离线验证
 
 本地打包使用 JDK 21、Android SDK Platform 35 和项目的 Gradle Wrapper。在 Android Studio 配置 SDK，或将 `ANDROID_HOME` 指向 SDK 目录。从仓库根目录执行以下命令。
@@ -354,6 +369,8 @@ npm run android:apk
 ```
 
 `android:apk` 先检查类型、构建前端，通过 `cap sync android` 把 `dist/` 同步到 `android/app/src/main/assets/public/`，再执行 `assembleDebug`。产物是 `android/app/build/outputs/apk/debug/app-debug.apk`。Windows 可执行 `npm run android:sync`，再进入 `android/` 执行 `gradlew.bat assembleDebug`。首次安装依赖和构建可能需要网络，安装后的游戏使用包内资源。 [构建说明](../README.md)
+
+正式构建使用 `npm run android:release`。原签名通过环境变量 `POCKET_ARCADE_KEYSTORE`、`POCKET_ARCADE_STORE_PASSWORD`、`POCKET_ARCADE_KEY_ALIAS` 和 `POCKET_ARCADE_KEY_PASSWORD` 注入，PKCS#12 密钥文件应放在仓库外。配置后正式与调试包使用同一密钥；未配置时正式包保持未签名。发布时递增 `android/app/build.gradle` 中的 `versionCode` 并同步 `versionName` 与 `package.json`。分发正式包保存为仓库根目录的 `pocket-arcade-release.apk`，调试包保存为 `pocket-arcade-debug.apk`；用 `apksigner verify --print-certs` 验证签名并核对旧版证书后再提交。
 
 | 配置项 | 用途 |
 | --- | --- |

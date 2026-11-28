@@ -1,5 +1,13 @@
 apply plugin: 'com.android.application'
 
+// Signing material is supplied at build time and never stored in the repository.
+def signingStore = System.getenv('POCKET_ARCADE_KEYSTORE')
+if (signingStore) {
+    ['POCKET_ARCADE_STORE_PASSWORD', 'POCKET_ARCADE_KEY_ALIAS', 'POCKET_ARCADE_KEY_PASSWORD'].each { name ->
+        if (!System.getenv(name)) throw new GradleException("Missing signing environment variable: ${name}")
+    }
+}
+
 android {
     namespace "app.pocketarcade"
     compileSdk rootProject.ext.compileSdkVersion
@@ -7,8 +15,8 @@ android {
         applicationId "app.pocketarcade"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "0.1.0"
+        versionCode 2
+        versionName "0.2.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -16,8 +24,23 @@ android {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        if (signingStore) {
+            original {
+                storeFile file(signingStore)
+                storeType 'PKCS12'
+                storePassword System.getenv('POCKET_ARCADE_STORE_PASSWORD')
+                keyAlias System.getenv('POCKET_ARCADE_KEY_ALIAS')
+                keyPassword System.getenv('POCKET_ARCADE_KEY_PASSWORD')
+            }
+        }
+    }
     buildTypes {
+        debug {
+            if (signingStore) signingConfig signingConfigs.original
+        }
         release {
+            if (signingStore) signingConfig signingConfigs.original
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
