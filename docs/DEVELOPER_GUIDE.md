@@ -4,10 +4,9 @@
 
 ## 本地运行
 
-从仓库根目录进入 `pocket-arcade/`。使用 Node.js 20.19 及以上的 20.x 版本，或 Node.js 22.12 及以上版本。
+在仓库根目录运行开发命令。使用 Node.js 20.19 及以上的 20.x 版本，或 Node.js 22.12 及以上版本。
 
 ```sh
-cd pocket-arcade
 npm ci
 npm run dev
 ```
@@ -17,45 +16,43 @@ npm run dev
 ## 项目结构
 
 ```text
-仓库根目录/
-├── index.html                      独立运行的单文件 2048
-└── pocket-arcade/                   Android 合集的项目根目录
-    ├── index.html                  WebView 与开发服务器使用的 HTML 入口
-    ├── src/
-    │   ├── main.tsx                挂载 React，引入本地字体和全局样式
-    │   ├── App.tsx                 应用状态、路由和游戏生命周期
-    │   ├── styles.css              主题、布局和组件共用样式
-    │   ├── components/
-    │   │   ├── AppHeader.tsx        返回、重开、音效和主题按钮
-    │   │   └── Lobby.tsx            读取注册表并生成游戏卡片
-    │   ├── games/
-    │   │   ├── types.ts            GameModule 与 GameProps
-    │   │   ├── registry.ts         游戏注册表
-    │   │   ├── Merge2048.tsx       2048 界面与控制器挂载
-    │   │   ├── merge2048/          2048 棋盘逻辑、存档和专用样式
-    │   │   ├── Sudoku.tsx          数独选关页与游戏入口
-    │   │   ├── sudoku/             数独棋盘、输入、计时和通关记录
-    │   │   ├── FallingBlocks.tsx   俄罗斯方块棋盘、计分栏和触控界面
-    │   │   ├── blocks/             俄罗斯方块规则、计时和自动存档
-    │   │   ├── Snake.tsx           贪吃蛇的 Canvas 棋盘、模式与触控界面
-    │   │   ├── snake/              贪吃蛇规则、计时、绘制和专用样式
-    │   │   └── PlaceholderGame.tsx 共用预览页，供未完成的游戏使用
-    │   ├── data/sudokuLevels.ts    数独关卡题库
-    │   ├── services/
-    │   │   ├── navigation.ts       哈希路由和返回大厅
-    │   │   ├── storage.ts          按游戏隔离的本地存储
-    │   │   └── audio.ts            Web Audio 音效合成
-    │   └── assets/                 随应用打包的插图
-    ├── public/licenses/            随应用分发的第三方许可
-    ├── docs/                       开发者文档
-    ├── scripts/verify-sudoku.mjs   数独题库校验
-    ├── vite.config.ts              前端构建、相对路径和离线策略
-    ├── capacitor.config.ts         Android WebView 打包配置
-    ├── android/                    原生外壳、Gradle、清单和图标
-    └── pocket-arcade-debug.apk     仓库分发的调试安装包
+Pocket-Arcade/                      Android 合集的项目根目录
+├── index.html                  WebView 与开发服务器使用的 HTML 入口
+├── src/
+│   ├── main.tsx                挂载 React，引入本地字体和全局样式
+│   ├── App.tsx                 应用状态、路由和游戏生命周期
+│   ├── styles.css              主题、布局和组件共用样式
+│   ├── components/
+│   │   ├── AppHeader.tsx        返回、重开、音效和主题按钮
+│   │   └── Lobby.tsx            读取注册表并生成游戏卡片
+│   ├── games/
+│   │   ├── types.ts            GameModule 与 GameProps
+│   │   ├── registry.ts         游戏注册表
+│   │   ├── Merge2048.tsx       2048 界面与控制器挂载
+│   │   ├── merge2048/          2048 棋盘逻辑、存档和专用样式
+│   │   ├── Sudoku.tsx          数独选关页与游戏入口
+│   │   ├── sudoku/             数独棋盘、输入、计时和通关记录
+│   │   ├── FallingBlocks.tsx   俄罗斯方块棋盘、计分栏和触控界面
+│   │   ├── blocks/             俄罗斯方块规则、计时和自动存档
+│   │   ├── Snake.tsx           贪吃蛇的 Canvas 棋盘、模式与触控界面
+│   │   ├── snake/              贪吃蛇规则、计时、绘制和专用样式
+│   │   └── PlaceholderGame.tsx 共用预览页，供未完成的游戏使用
+│   ├── data/sudokuLevels.ts    数独关卡题库
+│   ├── services/
+│   │   ├── navigation.ts       哈希路由和返回大厅
+│   │   ├── storage.ts          按游戏隔离的本地存储
+│   │   └── audio.ts            Web Audio 音效合成
+│   └── assets/                 随应用打包的插图
+├── public/licenses/            随应用分发的第三方许可
+├── docs/                       开发者文档
+├── scripts/verify-sudoku.mjs   数独题库校验
+├── vite.config.ts              前端构建、相对路径和离线策略
+├── capacitor.config.ts         Android WebView 打包配置
+├── android/                    原生外壳、Gradle、清单和图标
+└── pocket-arcade-debug.apk     仓库分发的调试安装包
 ```
 
-原生外壳通过 Capacitor 从本地资源加载前端。修改合集里的 2048 时，从 `pocket-arcade/src/games/Merge2048.tsx` 开始。 [合集入口](../src/main.tsx) · [独立 2048](../../index.html)
+原生外壳通过 Capacitor 从本地资源加载前端。修改合集里的 2048 时，从 `src/games/Merge2048.tsx` 开始。 [合集入口](../src/main.tsx) · [独立 2048](https://github.com/XiaoYuTO233/2048-Unlimited-Undo-Edition/blob/main/index.html)
 
 ## 注册接口和应用状态
 
@@ -295,7 +292,7 @@ export const gameRegistry: readonly GameModule[] = [
 }
 ```
 
-在 `pocket-arcade/` 运行题库校验。
+在仓库根目录运行题库校验。
 
 ```sh
 npm run verify:sudoku
@@ -350,7 +347,7 @@ npm run verify:sudoku
 
 ## Android 打包和离线验证
 
-本地打包使用 JDK 21、Android SDK Platform 35 和项目的 Gradle Wrapper。在 Android Studio 配置 SDK，或将 `ANDROID_HOME` 指向 SDK 目录。从 `pocket-arcade/` 执行以下命令。
+本地打包使用 JDK 21、Android SDK Platform 35 和项目的 Gradle Wrapper。在 Android Studio 配置 SDK，或将 `ANDROID_HOME` 指向 SDK 目录。从仓库根目录执行以下命令。
 
 ```sh
 npm run android:apk
