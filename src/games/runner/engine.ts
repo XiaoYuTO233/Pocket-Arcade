@@ -23,6 +23,11 @@ export const minimumRunway = maxSpeed * (jumpDuration + reactionTime + landingRe
 export const steamWarningDistance = 700
 export const steamActiveDistance = 330
 
+// Keep saved scores in their original units; ten score units represent one metre.
+export function runnerMetersFromScore(score: number) {
+  return Math.floor(score / 10)
+}
+
 export type RunnerPhase = 'ready' | 'playing' | 'paused' | 'lost'
 export type ObstacleKind = 'rock' | 'gap' | 'arch' | 'steam'
 

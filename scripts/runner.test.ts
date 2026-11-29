@@ -4,7 +4,7 @@ import {
   acceleration, advanceRunner, archClearance, archHeight, duckHeight, fixedStep,
   jumpDuration, jumpRunner, jumpVelocity, landingRecovery, maxFrameDelta,
   maxSpeed, minimumRunway, newRunnerRound, pauseRunner, playerWidth, playerX,
-  reactionTime, resumeRunner, setRunnerDuck, startRunner, startSpeed,
+  reactionTime, resumeRunner, runnerMetersFromScore, setRunnerDuck, startRunner, startSpeed,
   steamActiveDistance, steamWarningDistance, worldWidth,
 } from '../src/games/runner/engine'
 import type { Obstacle, ObstacleKind, RunnerRound } from '../src/games/runner/engine'
@@ -37,6 +37,16 @@ function withoutAccumulator(round: RunnerRound) {
   const { accumulator: _accumulator, ...comparable } = round
   return comparable
 }
+
+test('displayed metres grow at a plausible rate and consistently rescale saved score units', () => {
+  assert.equal(runnerMetersFromScore(advanceFor(emptyRun(), 1).score), 2)
+  assert.equal(runnerMetersFromScore(advanceFor(emptyRun(), 10).score), 25)
+  assert.equal(runnerMetersFromScore(advanceFor(emptyRun(), 30).score), 84)
+  assert.equal(runnerMetersFromScore(advanceFor(emptyRun(), 35).score), 101)
+  assert.equal(runnerMetersFromScore(999), 99)
+  assert.equal(runnerMetersFromScore(1000), 100)
+  assert.equal(runnerMetersFromScore(720), 72)
+})
 
 test('ready, start, pause, resume and new-round transitions preserve or reset the correct state', () => {
   const ready = newRunnerRound(42)

@@ -7,6 +7,7 @@ import {
   newRunnerRound,
   pauseRunner,
   resumeRunner,
+  runnerMetersFromScore,
   setRunnerDuck,
   startRunner,
 } from './engine'
@@ -49,7 +50,7 @@ export function mountRunner({ initial, storage, playSound, onFrame, onChange }: 
   let previousTime: number | null = null
   let lastPublication = round.elapsed
   let lastSave = round.elapsed
-  let lastMilestone = Math.floor(round.score / 100)
+  let lastMilestone = Math.floor(runnerMetersFromScore(round.score) / 100)
   let milestone: number | null = null
   let milestoneUntil = 0
   let startingBest = records.best
@@ -124,14 +125,14 @@ export function mountRunner({ initial, storage, playSound, onFrame, onChange }: 
       publish()
       return
     }
-    const reachedMilestone = Math.floor(round.score / 100)
+    const reachedMilestone = Math.floor(runnerMetersFromScore(round.score) / 100)
     if (reachedMilestone > lastMilestone) {
       lastMilestone = reachedMilestone
       milestone = reachedMilestone * 100
       milestoneUntil = round.elapsed + 2
       playSound('runnerMilestone')
     }
-    if (!recordAnnounced && startingBest > 0 && round.score > startingBest) {
+    if (!recordAnnounced && startingBest > 0 && runnerMetersFromScore(round.score) > runnerMetersFromScore(startingBest)) {
       recordAnnounced = true
       playSound('runnerRecord')
     }

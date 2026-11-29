@@ -4,7 +4,7 @@ import type { KeyboardEvent, PointerEvent } from 'react'
 import type { GameProps } from './types'
 import { drawRunner } from './runner/canvas'
 import { initialRunnerView, mountRunner } from './runner/controller'
-import { startSpeed } from './runner/engine'
+import { runnerMetersFromScore, startSpeed } from './runner/engine'
 import './runner/runner.css'
 
 export function VolcanoRunner({ game, storage, playSound, registerActiveRoundReset }: GameProps) {
@@ -83,7 +83,7 @@ export function VolcanoRunner({ game, storage, playSound, registerActiveRoundRes
     if (!event.repeat) controller.current?.jump()
   }
 
-  const title = round.phase === 'ready' ? '准备出发' : round.phase === 'paused' ? '已暂停' : `跑过 ${round.score} 米`
+  const title = round.phase === 'ready' ? '准备出发' : round.phase === 'paused' ? '已暂停' : `跑过 ${runnerMetersFromScore(round.score)} 米`
   const action = round.phase === 'ready' ? '开始游戏' : round.phase === 'paused' ? '继续游戏' : '再跑一次'
 
   return (
@@ -93,8 +93,8 @@ export function VolcanoRunner({ game, storage, playSound, registerActiveRoundRes
         <h1 id="runner-title">{game.title}</h1>
       </div>
       <div className="runner-stats" aria-label="奔跑纪录">
-        <div><span>本次距离</span><strong aria-label="奔跑距离">{round.score.toLocaleString()}<small>米</small></strong></div>
-        <div><span><Trophy size={14} aria-hidden />最高纪录</span><strong aria-label="最高纪录">{records.best.toLocaleString()}<small>米</small></strong></div>
+        <div><span>本次距离</span><strong aria-label="奔跑距离">{runnerMetersFromScore(round.score).toLocaleString()}<small>米</small></strong></div>
+        <div><span><Trophy size={14} aria-hidden />最高纪录</span><strong aria-label="最高纪录">{runnerMetersFromScore(records.best).toLocaleString()}<small>米</small></strong></div>
       </div>
       <div className="runner-speed"><Wind size={15} aria-hidden /><span>速度 {(round.speed / startSpeed).toFixed(2)}×</span><span>点按画面也能跳跃</span></div>
       <div className="runner-playfield" data-phase={round.phase} data-ducking={round.player.ducking} data-countdown={countdown ?? undefined}>
@@ -161,7 +161,7 @@ export function VolcanoRunner({ game, storage, playSound, registerActiveRoundRes
       </div>
       <div className="runner-records" aria-label="累计奔跑纪录">
         <div><span>完成奔跑</span><strong>{records.runs.toLocaleString()} 次</strong></div>
-        <div><span>累计距离</span><strong>{records.totalDistance.toLocaleString()} 米</strong></div>
+        <div><span>累计距离</span><strong>{runnerMetersFromScore(records.totalDistance).toLocaleString()} 米</strong></div>
       </div>
       <p className="runner-help" id="runner-help">空格、↑ 或 W 跳跃，↓ 或 S 下蹲，P 或 Esc 暂停。离开后可继续本局，重新开始保留纪录。</p>
     </section>
