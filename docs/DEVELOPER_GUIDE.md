@@ -40,6 +40,8 @@ Pocket-Arcade/                      Android 合集的项目根目录
 │   │   ├── sliding/            华容道规则、存档、计时和专用样式
 │   │   ├── HappyMatch.tsx      开心消消乐选关、棋盘与触控界面
 │   │   ├── match3/             三消规则、十二关配置、存档和动画控制
+│   │   ├── VolcanoRunner.tsx   火山小跑龙界面与输入
+│   │   ├── runner/             跑酷物理、原创绘制、存档和控制器
 │   │   └── PlaceholderGame.tsx 共用预览页，供未完成的游戏使用
 │   ├── data/sudokuLevels.ts    数独关卡题库
 │   ├── services/
@@ -52,6 +54,7 @@ Pocket-Arcade/                      Android 合集的项目根目录
 ├── scripts/verify-sudoku.mjs   数独题库校验
 ├── scripts/sliding.test.ts     数字华容道规则、存档与生命周期测试
 ├── scripts/match3.test.ts      三消、特效、关卡和动画存档测试
+├── scripts/runner*.test.ts     跑酷物理、存档和控制器测试
 ├── vite.config.ts              前端构建、相对路径和离线策略
 ├── capacitor.config.ts         Android WebView 打包配置
 ├── android/                    原生外壳、Gradle、清单和图标
@@ -116,7 +119,7 @@ Pocket-Arcade/                      Android 合集的项目根目录
 | `--shell-width`、`--header-height` | 大厅与导航的内容最大宽度，以及顶部导航的最小高度。俄罗斯方块用导航高度计算底部触控区位置。 |
 | `--card-ink`、`--card-light-ink` | 游戏卡片的强调色及浅色主题下的分类文字颜色。 |
 | `--card-deep`、`--card-glow`、`--dot` | 游戏插图区的底色、渐变颜色和点阵颜色，由 `data-color` 决定。 |
-| `patterns`、`SoundEffect` | 音效名到频率序列的映射及其键名类型。现有音效为 `click`、`merge`、`enter`、`restart`。 |
+| `patterns`、`SoundEffect` | 音效名到频率序列的映射及其键名类型。通用音效为 `click`、`merge`、`enter`、`restart`，跑酷增加 `runnerJump`、`runnerHit`、`runnerMilestone`、`runnerRecord`。 |
 | `enabled`、`context`、`output` | 音效开关、按需建立的 `AudioContext` 和控制总音量的 `GainNode`。 |
 
 ## 存档和关卡
@@ -375,6 +378,18 @@ npm run verify:sudoku
 `match3/storage.ts` 按 `round:<levelId>` 保存 `version: 1` 的完整盘面、冰块、累计收集、得分、剩余步数和阶段。读取时校验棋盘数值、稳定状态、阶段与目标的一致性，运行中的存档恢复为暂停；无效存档开新局。`active-level` 保存上次关卡，`best:<levelId>` 保存最佳分与最多星数，通关使用通用的 `completeLevel()`。返回选关保留该关存档并清空活动关卡。重开只清除活动关卡的本局，各关纪录和解锁状态保留。
 
 运行 `npm run verify:match3` 检查十二关初盘、无效交换、四连五连、特效连锁、收集和冰块目标、最后一步通关、连续回合、异常存档、动画退出与重开。修改交互后，在生产构建中复查点按、滑动、键盘、暂停续局、胜负重玩、下一关、关卡解锁、深浅主题及手机窄屏。
+
+## 火山小跑龙规则和存档
+
+入口为 `src/games/VolcanoRunner.tsx`，注册 ID 为 `volcano-runner`，哈希入口为 `#/games/volcano-runner`。`runner/engine.ts` 使用 800×360 世界坐标和 1/120 秒固定步长，支持自动奔跑、跳跃、下蹲、岩块、裂缝、石拱和蒸汽。岩块、裂缝与蒸汽需要跳跃，石拱需要下蹲。蒸汽按与角色的距离预警和激活。速度从 240 增长至上限 430，距离每十个世界单位计一米。障碍间距包含完整跳跃、落地恢复和反应时间。石拱下松开下蹲或暂停后恢复时，会保留安全蹲姿，头顶空间足够后再站起。
+
+`runner/controller.ts` 管理 RAF、独立触点和键盘输入来源、暂停与三秒恢复倒计时。倒计时期间物理与计分冻结，取消、后台事件或卸载会清除倒计时。长帧超过半秒会暂停。每半秒模拟时间及输入、暂停、退出和结算时保存快照。顶部重开先调用 `dispose(false)` 保留最新最高纪录并停止回调，再由注册项的 `clearSavedRunner()` 清空本局，避免旧控制器在卸载时覆盖新状态。
+
+`runner/storage.ts` 的 `round` 设置存放 `version: 1`、稳定的 `runId` 及完整 `RunnerRound`，包括角色物理、障碍、随机种子、待生成距离、模拟步数和时间。读取时校验物理一致性和障碍结构，运行中的局恢复为暂停，清除按住输入但保留安全蹲姿。损坏存档回退至新局。`records` 保存完成次数、累计米数和最近 64 个完成 ID，最高米数使用通用最高分接口。恢复已结算局不会重复累计，重开保留长期记录。
+
+`runner/art.ts` 和 `runner/canvas.ts` 提供原创小恐龙姿态、火山与多层地景、地形滚动、障碍预警及粒子绘制。所有资源本地绘制，配色跟随主题，减少动态效果设置会关闭装饰性运动。音效通过 `GameProps.playSound` 接入全局开关。
+
+`npm run verify:runner` 执行 27 项物理、存档和控制器检查，覆盖 30/60/144 Hz、最高速度下的各类障碍、长时间随机序列、石拱下暂停恢复、损坏快照、倒计时取消、即时重开保留最高分和重复结算。交互修改后应复查手机点按、长按取消、键盘焦点、关闭页面再进入、深浅主题与离线运行。
 
 ## Android 打包和离线验证
 

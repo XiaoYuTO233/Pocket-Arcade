@@ -1,4 +1,4 @@
-import { Blocks, Cherry, Grid2X2, Grid3X3, Puzzle, Route } from 'lucide-react'
+import { Blocks, Cherry, Footprints, Grid2X2, Grid3X3, Puzzle, Route } from 'lucide-react'
 import mergeArtwork from '../assets/merge.png'
 import snakeArtwork from '../assets/snake.png'
 import blocksArtwork from '../assets/blocks.png'
@@ -13,6 +13,8 @@ import { SlidingPuzzle } from './SlidingPuzzle'
 import { clearSavedPuzzle } from './sliding/storage'
 import { HappyMatch } from './HappyMatch'
 import { clearSavedMatchRound } from './match3/storage'
+import { VolcanoRunner } from './VolcanoRunner'
+import { clearSavedRunner } from './runner/storage'
 import type { GameModule } from './types'
 
 export const gameRegistry: readonly GameModule[] = [
@@ -22,4 +24,5 @@ export const gameRegistry: readonly GameModule[] = [
   { id: 'sudoku', title: '数独闯关', description: '任选关卡，解开九宫格', icon: Grid3X3, component: Sudoku, hasLevels: true, category: '逻辑推理', color: 'purple', artwork: sudokuArtwork },
   { id: 'sliding-puzzle', title: '数字华容道', description: '滑动数字归位，挑战三种棋盘', icon: Puzzle, component: SlidingPuzzle, clearSavedRound: clearSavedPuzzle, hasLevels: false, category: '数字益智', color: 'amber' },
   { id: 'happy-match', title: '开心消消乐', description: '交换水果连消，挑战十二道关卡', icon: Cherry, component: HappyMatch, clearSavedRound: clearSavedMatchRound, hasLevels: true, category: '三消闯关', color: 'green' },
+  { id: 'volcano-runner', title: '火山小跑龙', description: '跳过岩块裂缝，俯身穿过石拱', icon: Footprints, component: VolcanoRunner, clearSavedRound: clearSavedRunner, hasLevels: false, category: '跑酷挑战', color: 'amber' },
 ]

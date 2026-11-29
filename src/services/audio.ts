@@ -3,6 +3,10 @@ const patterns = {
   merge: [440, 660],
   enter: [350, 525, 700],
   restart: [550, 415, 550],
+  runnerJump: [620, 840],
+  runnerHit: [170, 105],
+  runnerMilestone: [520, 780],
+  runnerRecord: [660, 880, 1100],
 } as const
 
 export type SoundEffect = keyof typeof patterns

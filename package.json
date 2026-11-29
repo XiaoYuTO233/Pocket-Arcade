@@ -1,6 +1,6 @@
 {
   "name": "pocket-arcade",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "engines": { "node": "^20.19.0 || >=22.12.0" },
@@ -10,6 +10,7 @@
     "verify:sudoku": "node scripts/verify-sudoku.mjs",
     "verify:sliding": "node --import tsx scripts/sliding.test.ts",
     "verify:match3": "node --import tsx scripts/match3.test.ts",
+    "verify:runner": "node --import tsx scripts/runner.test.ts && node --import tsx scripts/runner-storage.test.ts && node --import tsx scripts/runner-controller.test.ts",
     "build": "npm run typecheck && vite build",
     "preview": "vite preview",
     "android:sync": "npm run build && cap sync android",
