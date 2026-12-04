@@ -58,7 +58,7 @@ Pocket-Arcade/                      Android 合集的项目根目录
 ├── vite.config.ts              前端构建、相对路径和离线策略
 ├── capacitor.config.ts         Android WebView 打包配置
 ├── android/                    原生外壳、Gradle、清单和图标
-├── pocket-arcade-release.apk   仓库分发的原签名正式安装包
+├── pocket-arcade-release.apk   仓库分发的轮换签名正式安装包
 └── pocket-arcade-debug.apk     仓库分发的调试安装包
 ```
 
@@ -401,7 +401,7 @@ npm run android:apk
 
 `android:apk` 先检查类型、构建前端，通过 `cap sync android` 把 `dist/` 同步到 `android/app/src/main/assets/public/`，再执行 `assembleDebug`。产物是 `android/app/build/outputs/apk/debug/app-debug.apk`。Windows 可执行 `npm run android:sync`，再进入 `android/` 执行 `gradlew.bat assembleDebug`。首次安装依赖和构建可能需要网络，安装后的游戏使用包内资源。 [构建说明](../README.md)
 
-正式构建使用 `npm run android:release`。原签名通过环境变量 `POCKET_ARCADE_KEYSTORE`、`POCKET_ARCADE_STORE_PASSWORD`、`POCKET_ARCADE_KEY_ALIAS` 和 `POCKET_ARCADE_KEY_PASSWORD` 注入，PKCS#12 密钥文件应放在仓库外。配置后正式与调试包使用同一密钥；未配置时正式包保持未签名。发布时递增 `android/app/build.gradle` 中的 `versionCode` 并同步 `versionName` 与 `package.json`。分发正式包保存为仓库根目录的 `pocket-arcade-release.apk`，调试包保存为 `pocket-arcade-debug.apk`；用 `apksigner verify --print-certs` 验证签名并核对旧版证书后再提交。
+正式构建使用 `npm run android:release`。通过环境变量 `POCKET_ARCADE_KEYSTORE`、`POCKET_ARCADE_STORE_PASSWORD`、`POCKET_ARCADE_KEY_ALIAS`、`POCKET_ARCADE_KEY_PASSWORD` 提供旧密钥，使用对应的 `POCKET_ARCADE_RELEASE_KEYSTORE`、`POCKET_ARCADE_RELEASE_STORE_PASSWORD`、`POCKET_ARCADE_RELEASE_KEY_ALIAS`、`POCKET_ARCADE_RELEASE_KEY_PASSWORD` 提供新密钥。脚本使用 Android SDK 的 `apksigner` 和 `signing/lineage.bin` 生成、验证轮换签名；两个密钥库和密码应保存在仓库外。调试构建继续使用旧签名（未配置时使用本机默认调试签名）。在已迁移到新签名的设备上，旧签名调试包可能无法覆盖安装。发布时递增 `android/app/build.gradle` 中的 `versionCode` 并同步 `versionName` 与 `package.json`。分发正式包保存为仓库根目录的 `pocket-arcade-release.apk`，用 `apksigner verify --print-certs` 验证后再提交。
 
 | 配置项 | 用途 |
 | --- | --- |

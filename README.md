@@ -4,7 +4,7 @@
 
 游戏安装包、项目结构和新游戏接入示例均可在仓库中查看。 [正式 APK](pocket-arcade-release.apk) · [调试 APK](pocket-arcade-debug.apk) · [SHA-256 校验值](SHA256SUMS) · [开发者指引](docs/DEVELOPER_GUIDE.md)
 
-当前版本为 **0.4.1**（Android `versionCode` 为 `5`）。仓库中的两个 APK 均沿用原签名，可覆盖安装相同应用标识与签名的旧版并保留存档。日常安装推荐正式 APK。
+当前正式版本为 **0.4.2**（Android `versionCode` 为 `6`）；仓库中的调试 APK 仍为 0.4.1。正式包包含从原签名到个人签名的签名历史，可用于兼容的旧版覆盖更新并保留存档。日常安装推荐正式 APK。
 
 ## 2048 无限撤销版
 
@@ -83,7 +83,7 @@ npm run android:apk
 
 调试 APK 生成于 `android/app/build/outputs/apk/debug/app-debug.apk`。首次构建需要下载 npm 和 Gradle 依赖，应用运行时使用 APK 内的资源。Android 工程锁定竖屏；系统返回键在游戏页返回大厅。
 
-构建原签名安装包时，通过环境变量提供 `POCKET_ARCADE_KEYSTORE`（PKCS#12 文件的绝对路径）、`POCKET_ARCADE_STORE_PASSWORD`、`POCKET_ARCADE_KEY_ALIAS` 和 `POCKET_ARCADE_KEY_PASSWORD`。配置后，`npm run android:release` 生成签名正式包 `android/app/build/outputs/apk/release/app-release.apk`，`npm run android:apk` 也会使用同一签名。未提供签名变量时仍可构建普通调试包，正式构建则输出未签名包。密钥和密码不要提交到仓库。
+调试包使用旧签名：通过环境变量提供 `POCKET_ARCADE_KEYSTORE`（PKCS#12 文件路径）、`POCKET_ARCADE_STORE_PASSWORD`、`POCKET_ARCADE_KEY_ALIAS` 和 `POCKET_ARCADE_KEY_PASSWORD`。未提供时使用本机默认调试签名。正式包另外需要 `POCKET_ARCADE_RELEASE_KEYSTORE`、`POCKET_ARCADE_RELEASE_STORE_PASSWORD`、`POCKET_ARCADE_RELEASE_KEY_ALIAS` 和 `POCKET_ARCADE_RELEASE_KEY_PASSWORD`；运行 `npm run android:release` 会用新旧密钥和 `signing/lineage.bin` 签名并验证 `android/app/build/outputs/apk/release/app-release.apk`。需要配置 `ANDROID_HOME` 或 `APKSIGNER`。旧设备会按 Android 的签名轮换兼容机制验证旧签名；迁移到新签名的设备可能无法再覆盖安装仅使用旧签名的调试包。密钥和密码不要提交到仓库。
 
 也可以运行 `npm run android:sync` 同步资源，再用 `npm run android:open` 在 Android Studio 中打开。Windows 命令行可在同步后进入 `android` 目录运行 `gradlew.bat assembleDebug`。
 
