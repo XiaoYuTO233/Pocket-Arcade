@@ -1,0 +1,18 @@
+.firefly-game { margin-inline: auto; max-width: 38rem; }
+.firefly-game p { color: var(--muted, var(--quiet)); margin: .65rem 0; }
+.firefly-toolbar { display: flex; gap: .5rem; flex-wrap: wrap; margin-block: .6rem; }
+.firefly-toolbar button, .firefly-lane button {
+  border: 1px solid var(--line); border-radius: .65rem; background: var(--surface);
+  min-height: 2.75rem; color: var(--ink); padding: .35rem;
+  touch-action: manipulation;
+}
+.firefly-toolbar button[aria-pressed="true"] { border-color: var(--focus); }
+.firefly-lane { position: relative; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .27rem; margin-block: .45rem; }
+.firefly-lane button { min-height: 3.75rem; font-size: 1.3rem; }
+.firefly-lane button:disabled { cursor: default; }
+.firefly-enemy {
+  position: absolute; top: .1rem; transform: translateX(-50%); pointer-events: none;
+  color: #21142a; background: #f8a39c; border: 1px solid #934b44;
+  padding: .12rem .3rem; min-width: 1.45rem; border-radius: .5rem; font-size: .75rem;
+  text-align: center; font-variant-numeric: tabular-nums;
+}
