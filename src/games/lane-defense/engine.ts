@@ -1,10 +1,12 @@
-import { energyCap, enemyTypes, frostRange, incomePerSecond, lanternInterval, lanternPayout,
-  sentryDamage, sentryRange, units, waveGrant } from './balance'
+import { acidShieldBite, beeHeavyDamage, energyCap, enemyTypes, frostRange, hatchlingHealth, hopDelay, hopDistance,
+  incomePerSecond, lanternInterval, lanternPayout, mothCooldown, rangedAttacks, resinSplashDamage,
+  resinSplashRadius, rootDuration, units, wardDuration, wardHealth, waveGrant } from './balance'
 import type { EnemyKind, UnitKind } from './balance'
 import { isValidLoadout } from './campaign'
 import type { Level } from './levels'
 import { tutorial } from './levels'
 import { canDeployOn, cellWidth, cellX } from './maps'
+import type { FlareState } from './items'
 export { tutorial } from './levels'
 
 export const tickMs = 50
@@ -13,7 +15,10 @@ export const sentryCost = units.sentry.cost
 export const windSpeedBonus = 1.2
 export const bossShiftTicks = ticksPerSecond * 4
 
-export interface Unit { lane: number; col: number; kind: UnitKind; hp: number; actionAt: number }
+export interface Unit {
+  lane: number; col: number; kind: UnitKind; hp: number; actionAt: number
+  ward?: { hp: number; until: number }
+}
 export interface Enemy {
   id: number
   lane: number
@@ -22,11 +27,14 @@ export interface Enemy {
   hp: number
   biteAt: number
   boss?: { stage: number; shiftAt: number }
+  rootUntil?: number
+  jumpAt?: number
 }
 export type BattleCue = { lane: number; x: number } & (
-  | { kind: 'shot'; targetX: number; enemyId: number }
+  | { kind: 'shot'; targetX: number; enemyId: number; weapon: UnitKind }
   | { kind: 'bite'; enemyId: number }
   | { kind: 'light'; amount: number }
+  | { kind: 'root' | 'ward' }
   | { kind: 'fallen-enemy'; enemy: EnemyKind }
   | { kind: 'fallen-unit'; unit: UnitKind }
 )
@@ -39,6 +47,7 @@ export interface Round {
   units: Unit[]
   enemies: Enemy[]
   loadout?: readonly UnitKind[]
+  flare?: FlareState
 }
 
 export function isSlowed(enemy: Enemy, defenders: readonly Unit[]): boolean {
@@ -89,6 +98,10 @@ function handleBossShift(enemy: Enemy, level: Level, tick: number): boolean {
   return true
 }
 
+export function enemyMaxHp(enemy: Pick<Enemy, 'kind' | 'id'>, spawnCount: number): number {
+  return enemy.id >= spawnCount ? hatchlingHealth : enemyTypes[enemy.kind].hp
+}
+
 export function step(round: Round, level: Level, cue?: (event: BattleCue) => void): Round {
   if (round.phase !== 'playing') return round
   const { lanes } = level.map
@@ -107,6 +120,9 @@ export function step(round: Round, level: Level, cue?: (event: BattleCue) => voi
   const windLane = windLaneForWave(level, level.spawns[cursor - 1]?.wave ?? 0)
   const defenders = round.units.map((unit) => ({ ...unit }))
   for (const unit of defenders) {
+    if (unit.ward && unit.ward.until <= tick) delete unit.ward
+  }
+  for (const unit of defenders) {
     if (unit.actionAt > tick) continue
     if (unit.kind === 'lantern') {
       const amount = Math.max(0, Math.min(lanternPayout, energyCap - energy))
@@ -114,40 +130,96 @@ export function step(round: Round, level: Level, cue?: (event: BattleCue) => voi
       unit.actionAt = tick + lanternInterval
       if (amount > 0) cue?.({ kind: 'light', lane: unit.lane, x: cellX(unit.col), amount })
     }
-    if (unit.kind !== 'sentry') continue
-    const x = cellX(unit.col)
-    const target = enemies.reduce<Enemy | undefined>((best, enemy) =>
-      enemy.lane === unit.lane && enemy.hp > 0 && !enemy.boss?.shiftAt && enemy.x >= x && enemy.x - x <= sentryRange &&
-      (!best || enemy.x < best.x) ? enemy : best, undefined)
-    if (target) {
-      target.hp -= sentryDamage
-      unit.actionAt = tick + ticksPerSecond
-      cue?.({ kind: 'shot', lane: unit.lane, x, targetX: target.x, enemyId: target.id })
+    if (unit.kind === 'moth') {
+      const ally = defenders.find((other) => other.lane === unit.lane && Math.abs(other.col - unit.col) === 1 &&
+        other.kind !== 'root' && !other.ward)
+      if (ally) {
+        ally.ward = { hp: wardHealth, until: tick + wardDuration }
+        unit.actionAt = tick + mothCooldown
+        cue?.({ kind: 'ward', lane: ally.lane, x: cellX(ally.col) })
+      }
     }
+    const attack = rangedAttacks[unit.kind]
+    if (!attack) continue
+    const x = cellX(unit.col)
+    const targets = enemies.filter((enemy) => enemy.lane === unit.lane && enemy.hp > 0 && !enemy.boss?.shiftAt)
+    const target = targets.reduce<Enemy | undefined>((best, enemy) =>
+      enemy.x >= x && enemy.x - x <= attack.range && (!best || enemy.x < best.x) ? enemy : best, undefined)
+    if (!target) continue
+    target.hp -= unit.kind === 'bee' && (target.kind === 'tank' || target.kind === 'boss') ? beeHeavyDamage : attack.damage
+    if (unit.kind === 'resin') {
+      for (const enemy of targets) {
+        if (enemy !== target && Math.abs(enemy.x - target.x) <= resinSplashRadius) enemy.hp -= resinSplashDamage
+      }
+    }
+    unit.actionAt = tick + attack.interval
+    cue?.({ kind: 'shot', lane: unit.lane, x, targetX: target.x, enemyId: target.id, weapon: unit.kind })
   }
   let lives = round.lives
+  const hatchlings: Enemy[] = []
   const survivors = enemies.filter((enemy) => {
+    if (enemy.rootUntil !== undefined && enemy.rootUntil <= tick) delete enemy.rootUntil
     if (enemy.hp <= 0) {
       cue?.({ kind: 'fallen-enemy', lane: enemy.lane, x: enemy.x, enemy: enemy.kind })
+      if (enemy.kind === 'brood') {
+        // Scheduled enemies keep their spawn indices. Each brood has two reserved child slots.
+        for (const offset of [0, 1]) {
+          hatchlings.push({
+            id: level.spawns.length + enemy.id * 2 + offset, kind: 'grub', lane: enemy.lane,
+            x: Math.min(enemy.x + offset * cellWidth / 5, lanes[enemy.lane].entrance * cellWidth),
+            hp: hatchlingHealth, biteAt: tick,
+          })
+        }
+      }
       return false
     }
-    if (handleBossShift(enemy, level, tick)) return true
+    if (handleBossShift(enemy, level, tick) || enemy.rootUntil) return true
+    const campX = lanes[enemy.lane].camp * cellWidth
+    if (enemy.jumpAt) {
+      if (tick >= enemy.jumpAt) {
+        enemy.jumpAt = 0
+        enemy.x = Math.max(campX + 1, enemy.x - hopDistance)
+        enemy.biteAt = tick + ticksPerSecond
+      }
+      return true
+    }
     const type = enemyTypes[enemy.kind]
     const speed = enemy.lane === windLane ? type.speed * windSpeedBonus : type.speed
     const forward = enemy.x - Math.floor(isSlowed(enemy, defenders) ? speed * .75 : speed)
-    const obstacle = defenders.find((unit) => unit.hp > 0 && unit.lane === enemy.lane &&
+    const obstacle = defenders.find((unit) => unit.kind !== 'root' && unit.hp > 0 && unit.lane === enemy.lane &&
       cellX(unit.col) <= enemy.x && cellX(unit.col) >= forward)
+    const trap = defenders.find((unit) => unit.kind === 'root' && unit.hp > 0 && unit.lane === enemy.lane &&
+      cellX(unit.col) <= enemy.x && cellX(unit.col) >= (obstacle ? cellX(obstacle.col) : forward))
+    if (trap) {
+      enemy.x = cellX(trap.col)
+      trap.hp = 0
+      enemy.rootUntil = tick + rootDuration
+      cue?.({ kind: 'root', lane: enemy.lane, x: enemy.x })
+      return true
+    }
     enemy.x = obstacle ? cellX(obstacle.col) : forward
+    if (obstacle && enemy.kind === 'hopper' && enemy.jumpAt === undefined) {
+      enemy.jumpAt = tick + hopDelay
+      return true
+    }
     if (obstacle && enemy.biteAt <= tick) {
-      obstacle.hp -= type.bite
+      const damage = enemy.kind === 'acid' && obstacle.kind === 'shield' ? acidShieldBite : type.bite
+      const absorbed = Math.min(damage, obstacle.ward?.hp ?? 0)
+      obstacle.hp -= damage - absorbed
+      if (obstacle.ward) {
+        const hp = obstacle.ward.hp - absorbed
+        if (hp > 0) obstacle.ward = { ...obstacle.ward, hp }
+        else delete obstacle.ward
+      }
       enemy.biteAt = tick + ticksPerSecond
       cue?.({ kind: 'bite', lane: enemy.lane, x: enemy.x, enemyId: enemy.id })
       if (obstacle.hp <= 0) cue?.({ kind: 'fallen-unit', lane: obstacle.lane, x: enemy.x, unit: obstacle.kind })
     }
-    if (enemy.x > lanes[enemy.lane].camp * cellWidth) return true
+    if (enemy.x > campX) return true
     lives = Math.max(0, lives - 1)
     return false
   })
+  survivors.push(...hatchlings)
   return { ...round, tick, energy: Math.min(energyCap, energy), lives, cursor, units: defenders.filter((u) => u.hp > 0),
     enemies: survivors, phase: lives === 0 ? 'lost'
       : cursor === level.spawns.length && survivors.length === 0 ? 'won' : 'playing' }

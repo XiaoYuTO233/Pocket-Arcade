@@ -98,6 +98,28 @@
   animation: none;
 }
 
+.firefly-unit[data-ward="true"] {
+  border: 1px solid #a0ffff;
+  border-radius: 48%;
+  box-shadow: inset 0 0 .38rem #8bdaf1;
+}
+
+.firefly-flare {
+  display: inline-flex;
+  align-items: center;
+  gap: .16rem;
+}
+
+.firefly-flare img {
+  width: 1.2rem;
+  height: 1.2rem;
+  object-fit: contain;
+}
+
+.firefly-flare small {
+  font-variant-numeric: tabular-nums;
+}
+
 .firefly-durability {
   z-index: 1;
   padding-inline: .14rem;
@@ -150,6 +172,27 @@
   outline-offset: -2px;
 }
 
+.firefly-lane[data-lit="true"] .firefly-cells {
+  border-radius: .45rem;
+  background: linear-gradient(90deg, #dfa83b12, #ffd87756);
+  box-shadow: inset 0 0 .65rem #ffec9b99;
+}
+
+.firefly-board[data-targeting-flare="true"] .firefly-cells {
+  outline: 1px dashed #ffdb84;
+  outline-offset: -1px;
+}
+
+.firefly-board[data-targeting-flare="true"] .firefly-cells:is(:hover, :focus-within) {
+  outline: 2px solid #ffebaa;
+  outline-offset: -2px;
+  background-color: #ffda7640;
+}
+
+.firefly-enemy[data-hatchling="true"] {
+  width: clamp(1.35rem, 5vw, 3rem);
+}
+
 .firefly-enemy img {
   transform-origin: center 87%;
 }
@@ -169,6 +212,15 @@
 
 .firefly-enemy[data-motion="attack"] img {
   transform: translateX(-4%);
+}
+
+.firefly-enemy[data-motion="jump-windup"] img {
+  transform: translateX(7%) scaleY(.72);
+  filter: brightness(1.26) drop-shadow(0 0 .22rem #ffa772);
+}
+
+.firefly-enemy[data-motion="rooted"] img {
+  filter: drop-shadow(0 0 .3rem #adf482);
 }
 
 .firefly-enemy[data-slowed="true"] {
@@ -229,6 +281,31 @@
 .firefly-impact[data-bite] {
   border-color: #ff9a7a;
   box-shadow: 0 0 .5rem #ff785e;
+}
+
+.firefly-trail[data-weapon="resin"] {
+  height: .26rem;
+  background: linear-gradient(90deg, #c87f3d80, #ffb75d);
+}
+
+.firefly-impact[data-weapon="resin"] {
+  width: 1.7rem;
+  height: 1.15rem;
+  border-color: #ffb75d;
+}
+
+.firefly-trail[data-weapon="bee"] {
+  background: linear-gradient(90deg, #ffd48080, #fffef0);
+}
+
+.firefly-impact[data-effect="root"] {
+  border-color: #b1f88a;
+  box-shadow: 0 0 .5rem #82d652;
+}
+
+.firefly-impact[data-effect="ward"] {
+  border-color: #a2e8ff;
+  box-shadow: 0 0 .5rem #72cfeb;
 }
 
 .firefly-payout {

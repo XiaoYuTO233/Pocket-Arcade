@@ -4,15 +4,17 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { GameProps } from './types'
 import { DefenseBoard } from './lane-defense/DefenseBoard'
 import type { BoardCue } from './lane-defense/DefenseBoard'
-import { unitArt } from './lane-defense/art'
+import { flareArt, unitArt } from './lane-defense/art'
 import { units } from './lane-defense/balance'
-import type { EnemyKind, UnitKind } from './lane-defense/balance'
-import { campaignLevels, canOpenCampaignLevel, chapters, defaultLoadout, findCampaignLevel, usesLoadout } from './lane-defense/campaign'
+import type { UnitKind } from './lane-defense/balance'
+import { campaignLevels, canOpenCampaignLevel, chapters, currentCampaignRules, defaultLoadout,
+  findCampaignLevel, usesLoadout } from './lane-defense/campaign'
 import { CampaignMenu } from './lane-defense/CampaignMenu'
 import { chooseLoadout, newRound, place, step, tickMs, ticksPerSecond, windLaneForWave } from './lane-defense/engine'
 import { tutorial } from './lane-defense/levels'
 import { LoadoutPicker } from './lane-defense/LoadoutPicker'
 import { endlessLevel, nextEndlessRound, removeEndlessUnit } from './lane-defense/endless'
+import { activeFlareLane, canUseFlare, castFlare, flareCost, upcomingEnemies } from './lane-defense/items'
 import { getActiveMode, readRound, saveRound } from './lane-defense/storage'
 import type { Mode } from './lane-defense/storage'
 import './lane-defense/lane-defense.css'
@@ -76,7 +78,7 @@ function DefenseRound({ mode, storage, playSound, registerActiveRoundReset, onBa
   const [seed, setSeed] = useState(() => saved?.seed ?? (Math.random() * 0x100000000) >>> 0)
   const [wave, setWave] = useState(saved?.wave ?? 1)
   const [level, setLevel] = useState(() => mode === 'endless' ? endlessLevel(seed, wave)
-    : findCampaignLevel(mode) ?? tutorial)
+    : findCampaignLevel(mode, saved?.rules) ?? tutorial)
   const [initial] = useState(() => {
     if (!saved) return newRound(level)
     const round = saved.round
@@ -84,12 +86,13 @@ function DefenseRound({ mode, storage, playSound, registerActiveRoundReset, onBa
       ? { ...round, loadout: defaultLoadout(level) } : round
   })
   const current = useRef(initial)
-  const session = useRef({ seed, wave })
+  const session = useRef({ seed, wave, rules: saved?.rules ?? currentCampaignRules })
   const canSave = useRef(Boolean(saved))
   const stopped = useRef(false)
   const [round, setRound] = useState(initial)
   const [paused, setPaused] = useState(initial.phase === 'playing')
   const [removing, setRemoving] = useState(false)
+  const [targetingFlare, setTargetingFlare] = useState(false)
   const [selected, setSelected] = useState<UnitKind>(initial.loadout?.[0] ?? 'sentry')
   const cues = useRef<BoardCue[]>([])
   const nextCueId = useRef(0)
@@ -108,6 +111,7 @@ function DefenseRound({ mode, storage, playSound, registerActiveRoundReset, onBa
     }
     function freeze() {
       if (current.current.phase === 'playing') setPaused(true)
+      setTargetingFlare(false)
       persist()
     }
     function handleVisibility() { if (document.hidden) freeze() }
@@ -136,6 +140,7 @@ function DefenseRound({ mode, storage, playSound, registerActiveRoundReset, onBa
       const elapsed = Math.max(0, now - last)
       if (elapsed > 500 || document.hidden) {
         setPaused(true)
+        setTargetingFlare(false)
         saveRound(storage, mode, { ...session.current, round: current.current })
         return
       }
@@ -172,36 +177,43 @@ function DefenseRound({ mode, storage, playSound, registerActiveRoundReset, onBa
 
   function replay() {
     cues.current = []
-    setRemoving(false); setSelected('sentry'); setPaused(false)
+    setRemoving(false); setTargetingFlare(false); setSelected('sentry'); setPaused(false)
     if (mode === 'endless') {
       const nextSeed = (Math.random() * 0x100000000) >>> 0
       const nextLevel = endlessLevel(nextSeed, 1)
-      session.current = { seed: nextSeed, wave: 1 }
+      session.current = { seed: nextSeed, wave: 1, rules: currentCampaignRules }
       setSeed(nextSeed); setWave(1); setLevel(nextLevel); update(newRound(nextLevel))
-    } else update(newRound(level))
+    } else {
+      const nextLevel = findCampaignLevel(mode) ?? tutorial
+      session.current.rules = currentCampaignRules
+      setLevel(nextLevel); update(newRound(nextLevel))
+    }
   }
   function continueWave() {
     const nextLevel = endlessLevel(seed, wave + 1)
     const next = nextEndlessRound(current.current, nextLevel)
     if (next === current.current) return
     cues.current = []
-    session.current = { seed, wave: wave + 1 }
+    session.current = { ...session.current, wave: wave + 1 }
     setRemoving(false); setWave(wave + 1); setLevel(nextLevel); update(next)
   }
 
-  const story = campaignLevels.includes(level)
+  const story = campaignLevels.some(({ id }) => id === level.id)
   const preparingEndless = mode === 'endless' && round.phase === 'ready'
   const preparing = (mode === 'endless' || story) && round.phase === 'ready'
   const finished = round.phase === 'won' || round.phase === 'lost'
   function plant(lane: number, col: number) {
     if (paused) return
-    const next = preparingEndless && removing ? removeEndlessUnit(current.current, lane, col)
-      : place(current.current, level, lane, col, selected, !preparing)
+    const next = targetingFlare ? castFlare(current.current, level, lane)
+      : preparingEndless && removing ? removeEndlessUnit(current.current, lane, col)
+        : place(current.current, level, lane, col, selected, !preparing)
+    if (targetingFlare) setTargetingFlare(false)
     if (next !== current.current) { update(next); playSound('click') }
   }
 
   function togglePause() {
     if (!paused) saveRound(storage, mode, { ...session.current, round: current.current })
+    setTargetingFlare(false)
     setPaused(!paused)
   }
 
@@ -220,13 +232,9 @@ function DefenseRound({ mode, storage, playSound, registerActiveRoundReset, onBa
     }} />
   }
 
-  const warnings = new Map<number, EnemyKind>()
-  if (!finished) {
-    for (const spawn of level.spawns.slice(round.cursor)) {
-      if (spawn.tick - round.tick > ticksPerSecond * 3) break
-      if (!warnings.has(spawn.lane)) warnings.set(spawn.lane, spawn.kind)
-    }
-  }
+  const warnings = upcomingEnemies(round, level)
+  const litLane = finished ? undefined : activeFlareLane(round)
+  const flareWait = Math.max(0, Math.ceil(((round.flare?.readyAt ?? 0) - round.tick) / ticksPerSecond))
   const currentWave = level.spawns[round.cursor - 1]?.wave ?? 1
   const totalWaves = level.spawns.at(-1)?.wave ?? 1
   const nextSpawn = level.spawns[round.cursor]
@@ -239,7 +247,9 @@ function DefenseRound({ mode, storage, playSound, registerActiveRoundReset, onBa
   const outcome = round.phase === 'lost' ? '营地失守' : mode === 'endless' ? '已守住这波'
     : round.lives === 3 ? '通关 · 营地完好' : '成功守住营地'
   const guidance = preparingEndless && removing ? '点已占用格撤下单位，不返还光能。'
-    : shiftingBoss && bossWarning !== undefined ? `首领蓄力 · ${Math.ceil((shiftingBoss.shiftAt - round.tick) / ticksPerSecond)} 秒后转向第 ${bossWarning + 1} 路`
+    : targetingFlare && !finished ? '点选任意一格照亮该路，提前查看敌人来袭。'
+      : shiftingBoss && bossWarning !== undefined ? `首领蓄力 · ${Math.ceil((shiftingBoss.shiftAt - round.tick) / ticksPerSecond)} 秒后转向第 ${bossWarning + 1} 路`
+        : litLane !== undefined ? `第 ${litLane + 1} 路已照亮 · ${Math.ceil(((round.flare?.until ?? 0) - round.tick) / ticksPerSecond)} 秒`
       : round.phase === 'ready' ? level.hint
         : windPreview !== undefined ? `下一波顺风 · 第 ${windPreview + 1} 路`
           : windLane !== undefined ? `顺风 · 第 ${windLane + 1} 路敌人提速` : units[selected].detail
@@ -254,13 +264,22 @@ function DefenseRound({ mode, storage, playSound, registerActiveRoundReset, onBa
         <div><dt>波次</dt><dd>{mode === 'endless' ? wave : `${currentWave}/${totalWaves}`}</dd></div>
       </dl>
       {preparing && <button type="button" onClick={startWave}>{story ? '开始守夜' : '开始本波'}</button>}
+      {level.flare && round.phase === 'playing' && <button className="firefly-flare" type="button"
+        aria-label={flareWait ? `照明弹，冷却 ${flareWait} 秒` : `照明弹，${flareCost} 光能`}
+        aria-pressed={targetingFlare} disabled={paused || !canUseFlare(round, level)}
+        title="照亮一路 14 秒，该路来袭预警提前 2 秒"
+        onClick={() => setTargetingFlare(!targetingFlare)}>
+        <img src={flareArt} alt="" draggable={false} />
+        <span>{targetingFlare ? '取消' : '照明'} <small>{flareWait ? `${flareWait}s` : flareCost}</small></span>
+      </button>}
       {round.phase === 'playing' && <button type="button" onClick={togglePause}>{paused ? '继续' : '暂停'}</button>}
     </div>
     <div className="firefly-battle">
       <div className="firefly-board-area">
         <DefenseBoard map={level.map} defenders={round.units} enemies={round.enemies}
-          cues={cues.current} tick={round.tick} paused={paused}
+          cues={cues.current} tick={round.tick} paused={paused} spawnCount={level.spawns.length}
           windLane={windLane} windPreview={windPreview} bossWarning={bossWarning}
+          litLane={litLane} targetingFlare={targetingFlare && !finished}
           warnings={warnings} locked={paused || finished} canPlace={round.energy >= units[selected].cost}
           removing={preparingEndless && removing} onCellClick={plant} />
         {(paused || finished) && <div className="firefly-overlay">
@@ -278,10 +297,10 @@ function DefenseRound({ mode, storage, playSound, registerActiveRoundReset, onBa
       <div className="firefly-deck" role="group" aria-label="防守单位">
         {(round.loadout ?? level.available).map((kind) => {
           const unit = units[kind]
-          return <button type="button" key={kind} aria-pressed={selected === kind && !removing}
+          return <button type="button" key={kind} aria-pressed={selected === kind && !removing && !targetingFlare}
             disabled={paused || finished}
             aria-label={`${unit.name}，${unit.cost} 光能`} title={unit.detail}
-            onClick={() => { setRemoving(false); setSelected(kind) }}>
+            onClick={() => { setRemoving(false); setTargetingFlare(false); setSelected(kind) }}>
             <img className="firefly-card-art" src={unitArt[kind]} alt="" draggable={false} />
             <span className="firefly-card-copy"><strong>{unit.name}</strong><small>{unit.cost}</small></span>
           </button>

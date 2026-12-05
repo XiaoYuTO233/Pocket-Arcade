@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { enemyTypes } from '../src/games/lane-defense/balance'
-import { campaignLevels, canOpenCampaignLevel, chapters } from '../src/games/lane-defense/campaign'
+import { enemyTypes, hatchlingHealth, hopDelay, hopDistance, rootDuration, wardDuration, wardHealth } from '../src/games/lane-defense/balance'
+import { campaignLevels, canOpenCampaignLevel, chapters, findCampaignLevel } from '../src/games/lane-defense/campaign'
 import { bossShiftTicks, chooseLoadout, newRound, place, step, tutorial } from '../src/games/lane-defense/engine'
 import type { BattleCue, Round } from '../src/games/lane-defense/engine'
 import { canDeployOn, cellWidth, cellX, defineMap } from '../src/games/lane-defense/maps'
+import { activeFlareLane, canUseFlare, castFlare, flareCooldown, flareCost, flareDuration, upcomingEnemies } from '../src/games/lane-defense/items'
 
 test('first placement starts the tutorial, rejects invalid or duplicate cells, and charges once', () => {
   const start = newRound()
@@ -43,8 +44,9 @@ import type { Level } from '../src/games/lane-defense/levels'
 import type { UnitKind } from '../src/games/lane-defense/balance'
 
 type Order = [seconds: number, lane: number, col: number, kind: UnitKind]
-function simulate(level: Level, orders: readonly Order[], observe?: (round: Round) => void) {
-  let round = { ...newRound(level), phase: 'playing' as const } as ReturnType<typeof newRound>
+function simulate(level: Level, orders: readonly Order[], observe?: (round: Round) => void, loadout?: readonly UnitKind[]) {
+  let round: Round = { ...(loadout ? chooseLoadout(newRound(level), level, loadout) : newRound(level)), phase: 'playing' }
+  if (loadout) assert.deepEqual(round.loadout, loadout)
   const queue = [...orders]
   const end = (level.spawns.at(-1)?.tick ?? 0) + 1400
   for (let frame = 0; frame < end && round.phase === 'playing'; frame++) {
@@ -469,4 +471,182 @@ test('the boss warns four seconds before both route changes and a warning surviv
   }
   assert.deepEqual(resumed, live)
   assert.equal(resumed.enemies.find(({ kind }) => kind === 'boss')?.lane, 3)
+})
+
+const expandedBattle = findCampaignLevel(14)!
+
+test('resin splashes its lane and the bee trades ordinary damage for heavy-target damage', () => {
+  const weapons: Level = { ...expandedBattle, spawns: [] }
+  let round = place(newRound(weapons), weapons, 0, 0, 'resin')
+  round = place(round, weapons, 1, 0, 'bee')
+  round = place(round, weapons, 2, 0, 'bee')
+  round.enemies = [
+    { id: 0, kind: 'grub', lane: 0, x: 1550, hp: 30, biteAt: 0 },
+    { id: 1, kind: 'grub', lane: 0, x: 2350, hp: 30, biteAt: 0 },
+    { id: 2, kind: 'grub', lane: 0, x: 2351, hp: 30, biteAt: 0 },
+    { id: 3, kind: 'tank', lane: 1, x: 1550, hp: 100, biteAt: 0 },
+    { id: 4, kind: 'grub', lane: 2, x: 1550, hp: 30, biteAt: 0 },
+    { id: 5, kind: 'grub', lane: 3, x: 1550, hp: 30, biteAt: 0 },
+  ]
+  const fired = step(round, weapons)
+  assert.deepEqual(fired.enemies.map(({ hp }) => hp), [18, 22, 30, 81, 23, 30])
+  assert.deepEqual(fired.units.map(({ actionAt }) => actionAt), [31, 21, 21])
+  assert.deepEqual(round.enemies.map(({ hp }) => hp), [30, 30, 30, 100, 30, 30])
+})
+
+test('moth wards absorb damage before durability and acid bites through unprotected moss', () => {
+  const wardBattle: Level = { ...expandedBattle, spawns: [
+    { kind: 'acid', tick: 1, wave: 1, lane: 0 },
+    { kind: 'acid', tick: 1, wave: 1, lane: 1 },
+    { kind: 'grub', tick: 1, wave: 1, lane: 3 },
+  ] }
+  let round = place(newRound(wardBattle), wardBattle, 0, 2, 'moth')
+  round = place(round, wardBattle, 0, 3, 'shield')
+  round = place(round, wardBattle, 1, 2, 'shield')
+  round = place(round, wardBattle, 3, 2, 'moth')
+  round = place(round, wardBattle, 3, 3, 'sentry')
+  round = step(round, wardBattle)
+  assert.deepEqual(round.units[1].ward, { hp: wardHealth, until: round.tick + wardDuration })
+  const guarded = { ...round, enemies: round.enemies.map((enemy) => ({ ...enemy, x: cellX(enemy.lane === 1 ? 2 : 3) })) }
+  const bitten = step(guarded, wardBattle)
+  assert.equal(bitten.units[1].hp, 108)
+  assert.equal(bitten.units[1].ward, undefined)
+  assert.equal(bitten.units[2].hp, 96)
+  assert.equal(bitten.units[4].hp, 36)
+  assert.equal(bitten.units[4].ward?.hp, 5)
+  assert.equal(guarded.units[4].ward?.hp, 12)
+  assert.deepEqual(validateRound(bitten, wardBattle), bitten)
+  assert.equal(validateRound({ ...bitten, units: bitten.units.map((unit) =>
+    unit.ward ? { ...unit, ward: { ...unit.ward, until: bitten.tick } } : unit) }, wardBattle), null)
+})
+
+test('a trap is spent by the first enemy and the hopper jumps only once after warning', () => {
+  const hopBattle: Level = { ...expandedBattle, spawns: [
+    { kind: 'hopper', tick: 1, wave: 1, lane: 0 },
+    { kind: 'grub', tick: 1, wave: 1, lane: 0 },
+  ] }
+  let round = place(newRound(hopBattle), hopBattle, 0, 7, 'root')
+  round = place(round, hopBattle, 0, 6, 'shield')
+  round = place(round, hopBattle, 0, 5, 'shield')
+  round = step(round, hopBattle)
+  round = { ...round, enemies: round.enemies.map((enemy) => ({ ...enemy, x: cellX(7) + 12 })) }
+  round = step(round, hopBattle)
+  const trappedAt = round.tick
+  assert.equal(round.units.length, 2)
+  assert.equal(round.enemies[0].rootUntil, trappedAt + rootDuration)
+  assert.equal(round.enemies[1].rootUntil, undefined)
+  assert.deepEqual(validateRound(round, hopBattle), round)
+  while (round.tick < trappedAt + rootDuration - 1) round = step(round, hopBattle)
+  assert.equal(round.enemies[0].x, cellX(7))
+  while (!round.enemies[0].jumpAt && round.tick < 100) round = step(round, hopBattle)
+  const jumpAt = round.enemies[0].jumpAt
+  assert.equal(jumpAt, round.tick + hopDelay)
+  assert.equal(round.enemies[0].x, cellX(6))
+  assert.deepEqual(validateRound(round, hopBattle), round)
+  while (round.tick < jumpAt!) round = step(round, hopBattle)
+  assert.equal(round.enemies[0].x, cellX(6) - hopDistance)
+  assert.equal(round.enemies[0].jumpAt, 0)
+  while (round.enemies[0].x > cellX(5) && round.tick < 200) round = step(round, hopBattle)
+  assert.equal(round.enemies[0].x, cellX(5))
+  assert.equal(round.enemies[0].jumpAt, 0)
+})
+
+test('brood offspring keep a battle running and restore without duplicating their parent', () => {
+  const broodBattle: Level = { ...expandedBattle, spawns: [{ kind: 'brood', tick: 1, wave: 1, lane: 0 }] }
+  const opening = place(newRound(broodBattle), broodBattle, 0, 7, 'resin')
+  const spawned = step(opening, broodBattle)
+  const parent = { ...spawned.enemies[0], hp: 1 }
+  const hatched = step({ ...spawned, enemies: [parent], units: [{ ...spawned.units[0], actionAt: 0 }] }, broodBattle)
+  assert.equal(hatched.phase, 'playing')
+  assert.deepEqual(hatched.enemies.map(({ id, kind, hp }) => [id, kind, hp]), [
+    [1, 'grub', hatchlingHealth], [2, 'grub', hatchlingHealth],
+  ])
+  assert.deepEqual(validateRound(JSON.parse(JSON.stringify(hatched)), broodBattle), hatched)
+  assert.equal(validateRound({ ...hatched, enemies: [parent, hatched.enemies[0]] }, broodBattle), null)
+  assert.equal(validateRound({ ...hatched, enemies: [{ ...hatched.enemies[0], hp: hatchlingHealth + 1 }] }, broodBattle), null)
+  assert.equal(simulate(broodBattle, [[0, 0, 7, 'resin']]).phase, 'won')
+})
+
+test('flare charges once, extends one lane’s forecast and keeps a simulation-clock cooldown', () => {
+  const flareBattle: Level = { ...expandedBattle, spawns: [
+    { kind: 'acid', tick: 81, wave: 1, lane: 1 },
+    { kind: 'hopper', tick: 81, wave: 1, lane: 2 },
+    { kind: 'grub', tick: 999, wave: 1, lane: 3 },
+  ] }
+  const ready = newRound(flareBattle)
+  const battle: Round = { ...ready, phase: 'playing' }
+  assert.equal(castFlare(ready, flareBattle, 1), ready)
+  assert.equal(castFlare(battle, { ...flareBattle, flare: false }, 1), battle)
+  assert.equal(castFlare(battle, flareBattle, -1), battle)
+  assert.equal(castFlare(battle, flareBattle, 1.5), battle)
+  assert.equal(castFlare(battle, flareBattle, flareBattle.map.lanes.length), battle)
+  assert.equal(canUseFlare({ ...battle, energy: flareCost - 1 }, flareBattle), false)
+  assert.equal(upcomingEnemies(battle, flareBattle).size, 0)
+  const used = castFlare(battle, flareBattle, 1)
+  assert.equal(used.energy, battle.energy - flareCost)
+  assert.deepEqual([...upcomingEnemies(used, flareBattle)], [[1, 'acid']])
+  assert.equal(castFlare(used, flareBattle, 2), used)
+  assert.equal(activeFlareLane({ ...used, tick: flareDuration - 1 }), 1)
+  assert.equal(activeFlareLane({ ...used, tick: flareDuration }), undefined)
+  assert.equal(canUseFlare({ ...used, tick: flareCooldown - 1 }, flareBattle), false)
+  assert.equal(canUseFlare({ ...used, tick: flareCooldown }, flareBattle), true)
+  const storage = memoryStorage()
+  saveRound(storage, expandedBattle.id, { round: used, wave: 1, seed: 0 })
+  assert.deepEqual(readRound(storage, expandedBattle.id)?.round, used)
+  assert.equal(validateRound({ ...used, flare: { ...used.flare, readyAt: 40 } }, flareBattle), null)
+})
+
+test('an older late-chapter save keeps its enemy table even after being written in the new format', () => {
+  const prior = findCampaignLevel(12, 1)!
+  const current = findCampaignLevel(12)!
+  const replaced = prior.spawns.findIndex(({ tick }) => tick === 57 * 20)
+  let snapshot: Round | undefined
+  simulate(prior, chapterOrders(prior, true), (round) => {
+    if (round.tick === prior.spawns[replaced].tick) snapshot = round
+  })
+  assert.ok(snapshot)
+  assert.equal(snapshot.enemies.find(({ id }) => id === replaced)?.kind, 'tank')
+  assert.equal(current.spawns[replaced].kind, 'acid')
+  assert.equal(validateRound(snapshot, current), null)
+  const storage = memoryStorage()
+  storage.setSetting('round:12', JSON.parse(JSON.stringify({ version: 1, round: snapshot, wave: 1, seed: 0 })))
+  const restored = readRound(storage, 12)
+  assert.ok(restored)
+  assert.equal(restored.rules, 1)
+  assert.deepEqual(snapshot, restored.round)
+  saveRound(storage, 12, restored)
+  assert.equal(storage.getSetting('round:12', { version: 0 }).version, 2)
+  assert.deepEqual(readRound(storage, 12), restored)
+  const resumedLevel = findCampaignLevel(12, restored.rules)!
+  assert.deepEqual(step(restored.round, resumedLevel), step(snapshot, prior))
+})
+
+test('two expanded five-unit lineups can defend the bridge finale without leaks', () => {
+  const economy: Order[] = chapterOrders(expandedBattle, true).map((order) => {
+    const [at, lane, col, kind] = order
+    if (kind === 'sentry' && at === 0 && lane === 0) return [at, lane, col, 'resin']
+    if (kind === 'sentry' && at === 22 && lane === 0) return [at, lane, col, 'bee']
+    return order
+  })
+  const support: Order[] = chapterOrders(expandedBattle, false).map((order) => {
+    const [at, lane, col, kind] = order
+    if (kind === 'sentry' && at === 0 && lane === 0) return [at, lane, col, 'resin']
+    if (kind === 'shield' && lane === 3) return [at, lane, col, 'moth']
+    return order
+  })
+  support.unshift([33, 2, 7, 'root'])
+  const plans = [
+    { orders: economy, loadout: ['sentry', 'shield', 'lantern', 'resin', 'bee'], newKinds: ['resin', 'bee'] },
+    { orders: support, loadout: ['sentry', 'shield', 'resin', 'root', 'moth'], newKinds: ['resin', 'root', 'moth'] },
+  ] as const
+  for (const { orders, loadout, newKinds } of plans) {
+    const deployed = new Set<UnitKind>()
+    const round = simulate(expandedBattle, orders, (state) => {
+      for (const unit of state.units) deployed.add(unit.kind)
+      assert.ok(validateRound(state, expandedBattle), `valid snapshot at tick ${state.tick}`)
+    }, loadout)
+    assert.equal(round.phase, 'won', loadout.join(', '))
+    assert.equal(round.lives, 3, loadout.join(', '))
+    for (const kind of newKinds) assert.ok(deployed.has(kind), kind)
+  }
 })

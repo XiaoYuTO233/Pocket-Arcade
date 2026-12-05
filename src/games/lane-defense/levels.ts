@@ -13,6 +13,7 @@ export interface Level {
   spawns: readonly Spawn[]
   windLanes?: readonly number[]
   bossShifts?: readonly number[]
+  flare?: boolean
 }
 
 type Pack = [seconds: number, lane: number, kind?: EnemyKind]

@@ -1,4 +1,4 @@
-import type { UnitKind } from './balance'
+import type { EnemyKind, UnitKind } from './balance'
 import { chart, levels, mossCamp } from './levels'
 import type { Level } from './levels'
 import { maps } from './maps'
@@ -12,7 +12,7 @@ const early: readonly UnitKind[] = ['sentry', 'shield']
 const chilled: readonly UnitKind[] = [...early, 'frost']
 const full = mossCamp.available
 
-export const chapters: readonly Chapter[] = [
+const legacyChapters: readonly Chapter[] = [
   {
     title: '苔灯营地',
     levels: [
@@ -133,10 +133,49 @@ export const chapters: readonly Chapter[] = [
   },
 ]
 
-export const campaignLevels = chapters.flatMap(({ levels: chapterLevels }) => chapterLevels)
+export type CampaignRulesVersion = 1 | 2
+export const currentCampaignRules: CampaignRulesVersion = 2
 
-export function findCampaignLevel(id: number) {
-  return campaignLevels.find((level) => level.id === id) ?? levels.find((level) => level.id === id)
+type Replacement = readonly [seconds: number, lane: number, kind: EnemyKind]
+const waveReplacements: Partial<Record<number, readonly Replacement[]>> = {
+  12: [[57, 1, 'acid'], [114, 1, 'acid']],
+  13: [[37, 0, 'hopper'], [111, 2, 'hopper']],
+  14: [[29, 2, 'hopper'], [54, 2, 'brood'], [97, 3, 'acid'], [146, 3, 'brood']],
+  15: [[71, 0, 'acid'], [127, 3, 'hopper']],
+  16: [[66, 3, 'brood'], [119, 0, 'hopper']],
+  17: [[65, 0, 'acid'], [108, 4, 'brood'], [145, 2, 'hopper']],
+  18: [[62, 0, 'acid'], [106, 4, 'brood'], [113, 0, 'hopper']],
+}
+const expandedRoster: readonly UnitKind[] = [...full, 'resin', 'bee', 'root', 'moth']
+const introductions: Partial<Record<number, string>> = {
+  11: '积水格禁放。树脂炮可以同时击中同路聚在一起的敌人。',
+  12: '蚀苔虫擅长啃穿苔盾。优先击退它，再用破甲蜂对付重甲。',
+  13: '跳枝虫会蓄力跨过首个挡路友军。根须索可先缠住它。',
+  14: '抱卵虫被击倒会孵出两只幼虫。选群伤清理，用织露蛾保护前排。',
+}
+
+function expandLevel(level: Level): Level {
+  if (level.id < 11) return level
+  const replacements = waveReplacements[level.id] ?? []
+  return {
+    ...level,
+    hint: introductions[level.id] ?? level.hint,
+    available: expandedRoster.slice(0, full.length + Math.min(4, level.id - 10)),
+    flare: true,
+    spawns: level.spawns.map((spawn) => {
+      const replacement = replacements.find(([seconds, lane]) => spawn.tick === seconds * 20 && spawn.lane === lane)
+      return replacement ? { ...spawn, kind: replacement[2] } : spawn
+    }),
+  }
+}
+
+export const chapters = legacyChapters.map((chapter) => ({ ...chapter, levels: chapter.levels.map(expandLevel) }))
+export const campaignLevels = chapters.flatMap(({ levels: chapterLevels }) => chapterLevels)
+const legacyCampaign = legacyChapters.flatMap(({ levels: chapterLevels }) => chapterLevels)
+
+export function findCampaignLevel(id: number, rules: CampaignRulesVersion = currentCampaignRules) {
+  const campaign = rules === 1 ? legacyCampaign : campaignLevels
+  return campaign.find((level) => level.id === id) ?? levels.find((level) => level.id === id)
 }
 
 export function canOpenCampaignLevel(id: number, completed: readonly number[], hasMossCampSave = false) {
