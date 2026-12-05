@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { enemyTypes } from '../src/games/lane-defense/balance'
 import { newRound, place, step, tutorial } from '../src/games/lane-defense/engine'
+import { cellWidth, cellX, defineMap } from '../src/games/lane-defense/maps'
 
 test('first placement starts the tutorial, rejects invalid or duplicate cells, and charges once', () => {
   const start = newRound()
@@ -105,7 +107,7 @@ test('lantern pays only after five seconds and returns its cost after 30 seconds
 })
 
 import { endlessLevel, nextEndlessRound, removeEndlessUnit } from '../src/games/lane-defense/endless'
-import { clearSavedDefenseRound, getActiveMode, readRound, saveRound } from '../src/games/lane-defense/storage'
+import { clearSavedDefenseRound, getActiveMode, readRound, saveRound, validateRound } from '../src/games/lane-defense/storage'
 import type { GameStorage, JsonValue } from '../src/services/storage'
 
 function memoryStorage(): GameStorage {
@@ -186,4 +188,106 @@ test('endless intermission preserves durability and cooldown, and preparing neve
   const storage = memoryStorage()
   saveRound(storage, 'endless', { round: transitioned, seed: 20, wave: 2 })
   assert.deepEqual(readRound(storage, 'endless')?.round, transitioned)
+})
+
+const edgeLane = { camp: 0, entrance: 10 }
+const wideLevel: Level = {
+  ...levels[5],
+  map: defineMap({
+    id: 'test-wide',
+    columns: 10,
+    lanes: [edgeLane, edgeLane, edgeLane, edgeLane, { camp: 1, entrance: 9, blockedColumns: [5] }],
+  }),
+  spawns: [{ tick: 1, lane: 4, kind: 'grub', wave: 1 }],
+}
+
+test('map definitions reject invalid dimensions, boundaries and blocked cells', () => {
+  assert.throws(() => defineMap({ ...wideLevel.map, columns: 0 }), /Invalid board dimensions/)
+  assert.throws(() => defineMap({ ...wideLevel.map, lanes: [] }), /Invalid board dimensions/)
+  assert.throws(() => defineMap({ ...wideLevel.map, lanes: [{ camp: 1, entrance: 11 }] }), /Invalid lane/)
+  assert.throws(() => defineMap({ ...wideLevel.map, lanes: [{ camp: 2, entrance: 2 }] }), /Invalid lane/)
+  assert.throws(() => defineMap({ ...wideLevel.map, lanes: [{ camp: 1, entrance: 9, blockedColumns: [9] }] }), /Invalid lane/)
+})
+
+test('wide maps deploy within each route and use configured entrances, collisions and camp boundaries', () => {
+  const initial = newRound(wideLevel)
+  for (const [lane, col] of [[-1, 0], [5, 0], [0, 10], [4, 0], [4, 5], [4, 9]]) {
+    assert.equal(place(initial, wideLevel, lane, col), initial)
+  }
+  assert.equal(place(initial, wideLevel, 0, 9).units[0].col, 9)
+  const guarded = place(initial, wideLevel, 4, 8, 'shield')
+  const spawned = step(guarded, wideLevel)
+  assert.ok(spawned.enemies[0].x > 8 * cellWidth)
+  assert.ok(spawned.enemies[0].x < 9 * cellWidth)
+  const speed = enemyTypes.grub.speed
+  let next = spawned
+  for (let i = 1; i < Math.ceil((9 * cellWidth - cellX(8)) / speed); i++) next = step(next, wideLevel)
+  assert.equal(next.enemies[0].x, cellX(8))
+  assert.ok(next.units[0].hp < guarded.units[0].hp)
+  assert.equal(next.lives, 3)
+
+  let unguarded = { ...initial, phase: 'playing' } as ReturnType<typeof newRound>
+  const travelSteps = Math.ceil(8 * cellWidth / speed)
+  for (let i = 1; i < travelSteps; i++) unguarded = step(unguarded, wideLevel)
+  assert.ok(unguarded.enemies[0].x > cellWidth)
+  assert.ok(unguarded.enemies[0].x <= cellWidth + speed)
+  assert.equal(unguarded.lives, 3)
+  const breached = step(unguarded, wideLevel)
+  assert.equal(breached.enemies.length, 0)
+  assert.equal(breached.lives, 2)
+})
+
+test('wide map snapshots accept valid distant tiles and reject blocked tiles and impossible enemy positions', () => {
+  const active = step(place(newRound(wideLevel), wideLevel, 4, 8, 'shield'), wideLevel)
+  assert.deepEqual(validateRound(structuredClone(active), wideLevel), active)
+  assert.equal(validateRound({ ...active, units: [{ ...active.units[0], col: 5 }] }, wideLevel), null)
+  for (const x of [1000, 9001]) {
+    assert.equal(validateRound({ ...active, enemies: [{ ...active.enemies[0], x }] }, wideLevel), null)
+  }
+})
+
+test('endless transitions retain only units deployable on the incoming map', () => {
+  const previousLevel = levels[5]
+  const first = place(newRound(previousLevel), previousLevel, 0, 0)
+  const second = place(first, previousLevel, 2, 1, 'shield')
+  const finished = { ...place(second, previousLevel, 0, 1), phase: 'won' as const }
+  const restricted: Level = {
+    ...wideLevel,
+    map: defineMap({ id: 'test-restricted', columns: 5, lanes: [{ camp: 1, entrance: 5 }] }),
+    spawns: [{ tick: 1, lane: 0, kind: 'grub', wave: 1 }],
+  }
+  const next = nextEndlessRound(finished, restricted)
+  assert.deepEqual(next.units, [finished.units[2]])
+  assert.equal(next.lives, finished.lives)
+})
+
+test('existing version 1 campaign and endless saves still resume on their original maps', () => {
+  const storage = memoryStorage()
+  storage.setSetting('round:1', {
+    version: 1, wave: 1, seed: 9,
+    round: {
+      tick: 40, energy: 74, lives: 3, phase: 'playing', cursor: 1,
+      units: [{ lane: 0, col: 0, kind: 'sentry', hp: 36, actionAt: 0 }],
+      enemies: [{ id: 0, lane: 0, kind: 'grub', x: 4975, hp: 30, biteAt: 40 }],
+    },
+  })
+  const campaign = readRound(storage, 1)
+  assert.ok(campaign)
+  assert.equal(step(campaign.round, tutorial).enemies[0].x, 4950)
+
+  const endless = endlessLevel(20, 2)
+  assert.deepEqual(endless.spawns.map(({ tick, lane, kind }) => [tick, lane, kind]), [
+    [101, 1, 'dash'], [173, 0, 'dash'], [232, 2, 'dash'],
+    [292, 1, 'grub'], [357, 0, 'dash'], [422, 2, 'grub'],
+  ])
+  storage.setSetting('round:endless', {
+    version: 1, wave: 2, seed: 20,
+    round: {
+      tick: 101, energy: 180, lives: 2, phase: 'playing', cursor: 1, units: [],
+      enemies: [{ id: 0, lane: 1, kind: 'dash', x: 4944, hp: 30, biteAt: 101 }],
+    },
+  })
+  const savedEndless = readRound(storage, 'endless')
+  assert.ok(savedEndless)
+  assert.equal(step(savedEndless.round, endless).enemies[0].x, 4888)
 })

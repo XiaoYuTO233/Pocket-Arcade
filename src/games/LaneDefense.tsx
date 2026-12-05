@@ -5,7 +5,7 @@ import type { GameProps } from './types'
 import { DefenseBoard } from './lane-defense/DefenseBoard'
 import { units } from './lane-defense/balance'
 import type { EnemyKind, UnitKind } from './lane-defense/balance'
-import { columns, newRound, place, step, tickMs, ticksPerSecond } from './lane-defense/engine'
+import { newRound, place, step, tickMs, ticksPerSecond } from './lane-defense/engine'
 import { levels } from './lane-defense/levels'
 import { endlessLevel, nextEndlessRound, removeEndlessUnit } from './lane-defense/endless'
 import { getActiveMode, readRound, saveRound } from './lane-defense/storage'
@@ -225,7 +225,7 @@ function DefenseRound({ mode, storage, playSound, registerActiveRoundReset, onBa
     </div>
     <div className="firefly-battle">
       <div className="firefly-board-area">
-        <DefenseBoard lanes={level.lanes} columns={columns} defenders={round.units} enemies={round.enemies}
+        <DefenseBoard map={level.map} defenders={round.units} enemies={round.enemies}
           warnings={warnings} locked={paused || finished} canPlace={round.energy >= units[selected].cost}
           removing={preparing && removing} onCellClick={plant} />
         {(paused || finished) && <div className="firefly-overlay">

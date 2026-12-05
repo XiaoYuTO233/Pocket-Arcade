@@ -1,10 +1,11 @@
 import type { GameStorage, JsonValue } from '../../services/storage'
 import { energyCap, enemyTypes, units } from './balance'
 import type { EnemyKind, UnitKind } from './balance'
-import { columns } from './engine'
 import type { Round } from './engine'
 import { endlessLevel } from './endless'
 import { levels } from './levels'
+import type { Level } from './levels'
+import { canDeployOn, cellWidth } from './maps'
 
 export type Mode = number | 'endless'
 export interface SavedRound { round: Round; wave: number; seed: number }
@@ -25,35 +26,44 @@ export function getActiveMode(storage: GameStorage): Mode | null {
 export function readRound(storage: GameStorage, mode: Mode): SavedRound | null {
   const value: unknown = storage.getSetting('round:' + mode, null)
   if (!object(value) || value.version !== 1 || !int(value.wave, 1, 1e9) ||
-      !int(value.seed, 0, 0xffffffff) || !object(value.round)) return null
+      !int(value.seed, 0, 0xffffffff)) return null
   const level = mode === 'endless' ? endlessLevel(value.seed, value.wave) : levels.find(({id}) => id === mode)
   if (!level) return null
-  const r = value.round
+  const round = validateRound(value.round, level)
+  return round ? { round, wave: value.wave, seed: value.seed } : null
+}
+
+export function validateRound(r: unknown, level: Level): Round | null {
+  if (!object(r)) return null
+  const { map, spawns } = level
   if (!int(r.tick, 0, 1e7) || !int(r.energy, 0, energyCap) || !int(r.lives, 0, 3) ||
-      !int(r.cursor, 0, level.spawns.length) || !Array.isArray(r.units) || r.units.length > level.lanes * columns ||
+      !int(r.cursor, 0, spawns.length) || !Array.isArray(r.units) || r.units.length > map.lanes.length * map.columns ||
       !Array.isArray(r.enemies) || r.enemies.length > r.cursor ||
-      !['ready', 'playing', 'won', 'lost'].includes(String(r.phase))) return null
+      typeof r.phase !== 'string' || !['ready', 'playing', 'won', 'lost'].includes(r.phase)) return null
   const tick = r.tick
   const cursor = r.cursor
-  if (level.spawns.filter((spawn) => spawn.tick <= tick).length !== cursor ||
+  if (spawns.filter((spawn) => spawn.tick <= tick).length !== cursor ||
       (r.phase === 'ready' && (tick !== 0 || cursor !== 0)) ||
-      (r.phase === 'won' && (cursor !== level.spawns.length || r.enemies.length > 0)) ||
+      (r.phase === 'won' && (cursor !== spawns.length || r.enemies.length > 0)) ||
       ((r.phase === 'lost') !== (r.lives === 0))) return null
   const squares = new Set<string>()
   for (const u of r.units) {
-    if (!object(u) || !int(u.lane, 0, level.lanes - 1) || !int(u.col, 0, columns - 1) ||
+    if (!object(u) || typeof u.lane !== 'number' || typeof u.col !== 'number' || !canDeployOn(map, u.lane, u.col) ||
         !isUnit(u.kind) || !level.available.includes(u.kind) || !int(u.hp, 1, units[u.kind].hp) ||
         !int(u.actionAt, 0, tick + 100) || squares.has(u.lane + ':' + u.col)) return null
     squares.add(u.lane + ':' + u.col)
   }
   const ids = new Set<number>()
   for (const e of r.enemies) {
-    if (!object(e) || !int(e.id, 0, cursor - 1) || ids.has(e.id) || !isEnemy(e.kind) ||
-        e.lane !== level.spawns[e.id].lane || e.kind !== level.spawns[e.id].kind ||
-        !int(e.x, 1, 5000) || !int(e.hp, 1, enemyTypes[e.kind].hp) || !int(e.biteAt, 0, tick + 20)) return null
+    if (!object(e) || !int(e.id, 0, cursor - 1) || ids.has(e.id) || !isEnemy(e.kind)) return null
+    const spawn = spawns[e.id]
+    const path = map.lanes[spawn.lane]
+    if (!path || e.lane !== spawn.lane || e.kind !== spawn.kind ||
+        !int(e.x, path.camp * cellWidth + 1, path.entrance * cellWidth) ||
+        !int(e.hp, 1, enemyTypes[e.kind].hp) || !int(e.biteAt, 0, tick + 20)) return null
     ids.add(e.id)
   }
-  return { round: r as unknown as Round, wave: value.wave, seed: value.seed }
+  return r as unknown as Round
 }
 
 export function saveRound(storage: GameStorage, mode: Mode, value: SavedRound) {

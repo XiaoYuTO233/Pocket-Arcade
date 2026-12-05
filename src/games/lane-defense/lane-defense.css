@@ -227,7 +227,6 @@
   position: relative;
   display: grid;
   grid-template-columns: repeat(var(--firefly-columns), minmax(0, 1fr));
-  gap: .13rem;
 }
 
 .firefly-cells button {
@@ -236,9 +235,16 @@
   min-height: 0;
   display: grid;
   place-items: center;
+  margin-inline: .065rem;
   padding: 0;
   background: var(--raised);
   font-size: 1.05rem;
+}
+
+.firefly-cells button[data-deployable="false"] {
+  border-style: dashed;
+  background: var(--page);
+  color: var(--quiet);
 }
 
 .firefly-cells button[data-occupied="true"] {
@@ -279,7 +285,6 @@
 .firefly-enemy[data-enemy="tank"] { background: #c2adfc; }
 
 .firefly-warning {
-  right: .06rem;
   color: #271b0b;
   background: #ffd27a;
   font-weight: 750;

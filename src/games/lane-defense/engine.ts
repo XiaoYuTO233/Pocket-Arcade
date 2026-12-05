@@ -3,13 +3,11 @@ import { energyCap, enemyTypes, frostRange, incomePerSecond, lanternInterval, la
 import type { EnemyKind, UnitKind } from './balance'
 import type { Level } from './levels'
 import { tutorial } from './levels'
+import { canDeployOn, cellWidth, cellX } from './maps'
 export { tutorial } from './levels'
 
-export const columns = 5
 export const tickMs = 50
 export const ticksPerSecond = 1000 / tickMs
-export const cellWidth = 1000
-export const cellX = (col: number) => col * cellWidth + cellWidth / 2
 export const sentryCost = units.sentry.cost
 
 export interface Unit { lane: number; col: number; kind: UnitKind; hp: number; actionAt: number }
@@ -29,8 +27,7 @@ export function newRound(level: Level = tutorial): Round {
 
 export function place(round: Round, level: Level, lane: number, col: number, kind: UnitKind = 'sentry', autoStart = true): Round {
   if (round.phase !== 'ready' && round.phase !== 'playing') return round
-  if (!Number.isInteger(lane) || lane < 0 || lane >= level.lanes ||
-      !Number.isInteger(col) || col < 0 || col >= columns || !level.available.includes(kind) ||
+  if (!canDeployOn(level.map, lane, col) || !level.available.includes(kind) ||
       round.energy < units[kind].cost || round.units.some((unit) => unit.lane === lane && unit.col === col)) return round
   return { ...round, phase: autoStart ? 'playing' : round.phase, energy: round.energy - units[kind].cost,
     units: [...round.units, { lane, col, kind, hp: units[kind].hp,
@@ -39,6 +36,7 @@ export function place(round: Round, level: Level, lane: number, col: number, kin
 
 export function step(round: Round, level: Level): Round {
   if (round.phase !== 'playing') return round
+  const { lanes } = level.map
   const tick = round.tick + 1
   const enemies = round.enemies.map((enemy) => ({ ...enemy }))
   let energy = round.energy + (tick % ticksPerSecond === 0 ? incomePerSecond : 0)
@@ -46,7 +44,7 @@ export function step(round: Round, level: Level): Round {
   while (cursor < level.spawns.length && level.spawns[cursor].tick <= tick) {
     const { lane, kind, wave } = level.spawns[cursor]
     if (wave > 1 && level.spawns[cursor - 1]?.wave !== wave) energy += waveGrant
-    enemies.push({ id: cursor, lane, kind, x: columns * cellWidth, hp: enemyTypes[kind].hp, biteAt: tick })
+    enemies.push({ id: cursor, lane, kind, x: lanes[lane].entrance * cellWidth, hp: enemyTypes[kind].hp, biteAt: tick })
     cursor++
   }
   const defenders = round.units.map((unit) => ({ ...unit }))
@@ -74,7 +72,7 @@ export function step(round: Round, level: Level): Round {
       cellX(unit.col) <= enemy.x && cellX(unit.col) >= forward)
     enemy.x = obstacle ? cellX(obstacle.col) : forward
     if (obstacle && enemy.biteAt <= tick) { obstacle.hp -= type.bite; enemy.biteAt = tick + ticksPerSecond }
-    if (enemy.x > 0) return true
+    if (enemy.x > lanes[enemy.lane].camp * cellWidth) return true
     lives = Math.max(0, lives - 1)
     return false
   })
