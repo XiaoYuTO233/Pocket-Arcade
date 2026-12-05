@@ -185,7 +185,9 @@ function DefenseRound({ mode, storage, playSound, registerActiveRoundReset, onBa
           })}
           {round.enemies.filter((enemy) => enemy.lane === lane).map((enemy) =>
             <span key={enemy.id} className="firefly-enemy" data-enemy={enemy.kind} aria-hidden="true"
-              style={{left: `${Math.min(97, Math.max(3, enemy.x / 50))}%`}}>{enemy.hp}</span>)}
+              title={enemyTypes[enemy.kind].name}
+              style={{left: `${Math.min(96, Math.max(4, enemy.x / 50))}%`}}>
+              <span>{enemy.kind === 'dash' ? '»' : enemy.kind === 'tank' ? '◆' : '●'}</span> {enemy.hp}</span>)}
         </div>
       </div>
     })}

@@ -27,3 +27,9 @@
 .firefly-durability { position: absolute; right: .25rem; bottom: .14rem; font-size: .65rem; }
 .firefly-enemy[data-enemy="dash"] { background: #ffd27a; }
 .firefly-enemy[data-enemy="tank"] { background: #c2adfc; }
+.firefly-enemy { white-space: nowrap; line-height: 1.15; }
+@media (max-width: 360px) {
+  .firefly-game .game-stats { gap: .25rem; }
+  .firefly-toolbar { gap: .3rem; }
+  .firefly-lane button { padding-inline: 0; }
+}
