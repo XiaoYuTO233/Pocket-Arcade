@@ -178,3 +178,5 @@ npm run android:apk
 | `AndroidManifest.xml` 的 `screenOrientation`、`allowBackup` | Activity 锁定竖屏，应用清单关闭 Android 备份。 |
 
 游戏图片、字体和图标随应用构建。接入新模块时，用本地文件导入插图、用 `lucide-react` 导入图标、用 `playSound()` 播放音效。提交前运行 `npm run build` 并验证大厅入口、操作、重开、返回和存档。在 Android 安装包中开启飞行模式复查首次启动及续局，再更新仓库的调试 APK。 [Capacitor 配置](../capacitor.config.ts) · [Android 清单](../android/app/src/main/AndroidManifest.xml)
+
+分发时同步更新根目录的调试和正式 APK，运行 `sha256sum pocket-arcade-release.apk pocket-arcade-debug.apk > SHA256SUMS` 生成校验值，并用 `sha256sum -c SHA256SUMS` 核对。用 `apksigner verify --print-certs` 校验两个 APK 的签名。正式包在安装有上一正式版本的设备上覆盖安装，确认旧存档与记录可以继续读取，再提交发布文件。 [安装包与校验值](../README.md)
