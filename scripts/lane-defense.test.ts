@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { enemyTypes } from '../src/games/lane-defense/balance'
 import { newRound, place, step, tutorial } from '../src/games/lane-defense/engine'
+import type { BattleCue } from '../src/games/lane-defense/engine'
 import { cellWidth, cellX, defineMap } from '../src/games/lane-defense/maps'
 
 test('first placement starts the tutorial, rejects invalid or duplicate cells, and charges once', () => {
@@ -36,7 +37,7 @@ test('each unblocked enemy leaks once, losses stop further processing', () => {
   assert.equal(step(result, tutorial), result)
 })
 
-import { levels } from '../src/games/lane-defense/levels'
+import { levels, mossCamp } from '../src/games/lane-defense/levels'
 import type { Level } from '../src/games/lane-defense/levels'
 import type { UnitKind } from '../src/games/lane-defense/balance'
 
@@ -44,7 +45,8 @@ type Order = [seconds: number, lane: number, col: number, kind: UnitKind]
 function simulate(level: Level, orders: readonly Order[]) {
   let round = { ...newRound(level), phase: 'playing' as const } as ReturnType<typeof newRound>
   const queue = [...orders]
-  for (let frame = 0; frame < 2600 && round.phase === 'playing'; frame++) {
+  const end = (level.spawns.at(-1)?.tick ?? 0) + 1400
+  for (let frame = 0; frame < end && round.phase === 'playing'; frame++) {
     for (let i = queue.length - 1; i >= 0; i--) {
       const [seconds, lane, col, kind] = queue[i]
       if (round.tick < seconds * 20) continue
@@ -290,4 +292,54 @@ test('existing version 1 campaign and endless saves still resume on their origin
   const savedEndless = readRound(storage, 'endless')
   assert.ok(savedEndless)
   assert.equal(step(savedEndless.round, endless).enemies[0].x, 4888)
+})
+
+test('Moss Camp supports different openings while requiring more than an opening deployment', () => {
+  const economy: Order[] = [
+    shot(0, 0, 2), shot(0, 1, 2), bank(0, 0), shot(15, 2, 2), guard(28, 1), [40, 2, 3, 'frost'],
+    shot(43, 0, 5), shot(50, 1, 1), shot(60, 2, 5), [80, 0, 4, 'shield'], shot(100, 1, 5), [125, 2, 4, 'shield'],
+  ]
+  const firepower: Order[] = [
+    shot(0, 0, 2), shot(0, 1, 2), shot(0, 2, 2), [22, 1, 4, 'shield'], [42, 2, 3, 'frost'],
+    shot(60, 0, 5), [79, 2, 4, 'shield'], shot(96, 1, 5), shot(122, 2, 5), [138, 0, 4, 'shield'],
+  ]
+  for (const orders of [economy, firepower]) {
+    const result = simulate(mossCamp, orders)
+    assert.equal(result.phase, 'won')
+    assert.equal(result.lives, 3)
+  }
+  assert.equal(simulate(mossCamp, firepower.slice(0, 3)).phase, 'lost')
+})
+
+test('Moss Camp is available before the old campaign and restores preparation and combat', () => {
+  const storage = memoryStorage()
+  storage.setSetting('active-mode', mossCamp.id)
+  assert.equal(getActiveMode(storage), mossCamp.id)
+  const ready = place(newRound(mossCamp), mossCamp, 2, 7, 'sentry', false)
+  assert.equal(ready.phase, 'ready')
+  assert.equal(step(ready, mossCamp), ready)
+  saveRound(storage, mossCamp.id, { round: ready, seed: 0, wave: 1 })
+  assert.deepEqual(readRound(storage, mossCamp.id)?.round, ready)
+  let playing = { ...ready, phase: 'playing' } as ReturnType<typeof newRound>
+  for (let i = 0; i < 150; i++) playing = step(playing, mossCamp)
+  assert.ok(playing.enemies[0].x > 5000)
+  saveRound(storage, mossCamp.id, { round: playing, seed: 0, wave: 1 })
+  const resumed = readRound(storage, mossCamp.id)
+  assert.ok(resumed)
+  assert.deepEqual(step(resumed.round, mossCamp), step(playing, mossCamp))
+})
+
+test('battle visuals report combat events without changing simulation state', () => {
+  const sentry = place(newRound(mossCamp), mossCamp, 0, 5)
+  const lantern = place(sentry, mossCamp, 0, 0, 'lantern')
+  let withCues = place(lantern, mossCamp, 1, 7, 'shield')
+  let withoutCues = withCues
+  const events: BattleCue[] = []
+  for (let i = 0; i < 360; i++) {
+    withCues = step(withCues, mossCamp, (event) => events.push(event))
+    withoutCues = step(withoutCues, mossCamp)
+  }
+  assert.deepEqual(withCues, withoutCues)
+  const kinds = new Set(events.map(({ kind }) => kind))
+  for (const kind of ['shot', 'light', 'bite', 'fallen-enemy'] as const) assert.ok(kinds.has(kind), kind)
 })

@@ -1,3 +1,5 @@
+@import './firefly-art.css';
+
 .app-shell--firefly {
   position: fixed;
   inset: 0;
@@ -256,11 +258,9 @@
   position: absolute;
   right: .18rem;
   bottom: .08rem;
-  color: var(--ink);
   font-size: .64rem;
 }
 
-.firefly-enemy,
 .firefly-warning {
   position: absolute;
   top: .08rem;
@@ -272,17 +272,6 @@
   line-height: 1.15;
   white-space: nowrap;
 }
-
-.firefly-enemy {
-  transform: translateX(-50%);
-  color: #21142a;
-  background: #f8a39c;
-  border: 1px solid #934b44;
-  font-variant-numeric: tabular-nums;
-}
-
-.firefly-enemy[data-enemy="dash"] { background: #ffd27a; }
-.firefly-enemy[data-enemy="tank"] { background: #c2adfc; }
 
 .firefly-warning {
   color: #271b0b;

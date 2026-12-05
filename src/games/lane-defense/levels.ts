@@ -47,3 +47,23 @@ export const levels: readonly Level[] = [
       [[80,1,'tank'],[80,2,'dash'],[83,0,'tank'],[86,2,'tank'],[86,1,'dash'],[91,0,'dash'],[95,2]]) },
 ]
 export const tutorial = levels[0]
+
+export const mossCamp: Level = {
+  id: 7,
+  name: '苔灯营地',
+  hint: '先布阵，再开始守夜。用萤火哨守路，灯笼草可持续产光。',
+  map: maps.mossCamp,
+  startingEnergy: 160,
+  available: ['sentry', 'shield', 'frost', 'lantern'],
+  spawns: chart(
+    [[6, 0], [10, 1], [19, 2], [26, 0], [30, 1]],
+    [[43, 0, 'dash'], [45, 2, 'dash'], [49, 1, 'tank'], [53, 0], [55, 1, 'dash'], [60, 2], [65, 0, 'dash']],
+    [[82, 0, 'tank'], [82, 2, 'dash'], [88, 2, 'tank'], [90, 1], [94, 0, 'dash'], [101, 1, 'dash'], [105, 2]],
+    [[125, 1, 'tank'], [125, 0, 'dash'], [131, 0, 'tank'], [134, 2, 'dash'], [138, 1], [143, 2, 'tank'],
+      [149, 1, 'dash'], [152, 0], [158, 1, 'tank'], [161, 0, 'dash'], [165, 2, 'dash']],
+  ),
+}
+
+export function findCampaignLevel(id: number) {
+  return id === mossCamp.id ? mossCamp : levels.find((level) => level.id === id)
+}

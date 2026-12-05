@@ -3,7 +3,7 @@ import { energyCap, enemyTypes, units } from './balance'
 import type { EnemyKind, UnitKind } from './balance'
 import type { Round } from './engine'
 import { endlessLevel } from './endless'
-import { levels } from './levels'
+import { findCampaignLevel, levels, mossCamp } from './levels'
 import type { Level } from './levels'
 import { canDeployOn, cellWidth } from './maps'
 
@@ -19,6 +19,7 @@ const isEnemy = (v: unknown): v is EnemyKind => typeof v === 'string' && Object.
 export function getActiveMode(storage: GameStorage): Mode | null {
   const value = storage.getSetting('active-mode', null as Mode | null)
   if (value === 'endless') return levels.every(({id}) => storage.getCompletedLevels().includes(id)) ? value : null
+  if (value === mossCamp.id) return value
   const index = levels.findIndex(({ id }) => id === value)
   return index >= 0 && (index === 0 || storage.getCompletedLevels().includes(levels[index - 1].id)) ? value : null
 }
@@ -27,7 +28,7 @@ export function readRound(storage: GameStorage, mode: Mode): SavedRound | null {
   const value: unknown = storage.getSetting('round:' + mode, null)
   if (!object(value) || value.version !== 1 || !int(value.wave, 1, 1e9) ||
       !int(value.seed, 0, 0xffffffff)) return null
-  const level = mode === 'endless' ? endlessLevel(value.seed, value.wave) : levels.find(({id}) => id === mode)
+  const level = mode === 'endless' ? endlessLevel(value.seed, value.wave) : findCampaignLevel(mode)
   if (!level) return null
   const round = validateRound(value.round, level)
   return round ? { round, wave: value.wave, seed: value.seed } : null

@@ -48,4 +48,9 @@ export const maps = {
   legacyOneLane: legacyMap(1),
   legacyTwoLanes: legacyMap(2),
   legacyThreeLanes: legacyMap(3),
+  mossCamp: defineMap({
+    id: 'moss-camp',
+    columns: 8,
+    lanes: Array.from({ length: 3 }, () => ({ camp: 0, entrance: 8 })),
+  }),
 }

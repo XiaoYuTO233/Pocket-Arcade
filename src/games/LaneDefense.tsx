@@ -3,10 +3,12 @@ import { Capacitor } from '@capacitor/core'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { GameProps } from './types'
 import { DefenseBoard } from './lane-defense/DefenseBoard'
+import type { BoardCue } from './lane-defense/DefenseBoard'
+import { unitArt } from './lane-defense/art'
 import { units } from './lane-defense/balance'
 import type { EnemyKind, UnitKind } from './lane-defense/balance'
 import { newRound, place, step, tickMs, ticksPerSecond } from './lane-defense/engine'
-import { levels } from './lane-defense/levels'
+import { findCampaignLevel, levels, mossCamp, tutorial } from './lane-defense/levels'
 import { endlessLevel, nextEndlessRound, removeEndlessUnit } from './lane-defense/endless'
 import { getActiveMode, readRound, saveRound } from './lane-defense/storage'
 import type { Mode } from './lane-defense/storage'
@@ -14,6 +16,8 @@ import './lane-defense/lane-defense.css'
 
 const landscapeQuery = '(orientation: landscape)'
 const levelsPerPage = 8
+const stageChoices = [mossCamp, ...levels]
+const cueDurationTicks = 12
 
 function subscribeToLandscape(listener: () => void) {
   const media = window.matchMedia(landscapeQuery)
@@ -30,7 +34,7 @@ export function LaneDefense({ game, storage, playSound, registerActiveRoundReset
   const [mode, setMode] = useState(() => getActiveMode(storage))
   const [completed, setCompleted] = useState(() => storage.getCompletedLevels())
   const [page, setPage] = useState(0)
-  const pages = Math.ceil((levels.length + 1) / levelsPerPage)
+  const pages = Math.ceil((stageChoices.length + 1) / levelsPerPage)
   const first = page * levelsPerPage
   const endlessUnlocked = levels.every(({ id }) => completed.includes(id))
   const Icon = game.icon
@@ -49,13 +53,15 @@ export function LaneDefense({ game, storage, playSound, registerActiveRoundReset
       onWin={() => { if (mode !== 'endless') setCompleted(storage.completeLevel(mode)) }} /> : <div className="firefly-menu">
       {heading}
       <div className="firefly-levels" role="group" aria-label="选择关卡">
-        {levels.slice(first, first + levelsPerPage).map((option, offset) => {
+        {stageChoices.slice(first, first + levelsPerPage).map((option, offset) => {
           const index = first + offset
-          const locked = index > 0 && !completed.includes(levels[index - 1].id)
+          const featured = option.id === mossCamp.id
+          const locked = index > 1 && !completed.includes(stageChoices[index - 1].id)
           const resume = !locked && readRound(storage, option.id)?.round.phase === 'playing'
-          return <button type="button" key={option.id} disabled={locked} onClick={() => choose(option.id)}>
-            <strong>{index + 1} · {option.name}</strong><span>{locked ? '未解锁' : resume ? '继续'
-              : completed.includes(option.id) ? storage.getSetting('perfect:' + option.id, false) ? '无漏怪通关' : '已通关' : '开始'}</span>
+          return <button type="button" key={option.id} data-featured={featured} disabled={locked} onClick={() => choose(option.id)}>
+            <strong>{featured ? option.name : `${index} · ${option.name}`}</strong><span>{locked ? '未解锁' : resume ? '继续'
+              : completed.includes(option.id) ? storage.getSetting('perfect:' + option.id, false) ? '无漏怪通关' : '已通关'
+                : featured ? '三路八列 · 开始守夜' : '开始'}</span>
           </button>
         })}
         {page === pages - 1 && <button type="button" disabled={!endlessUnlocked} onClick={() => choose('endless')}>
@@ -80,7 +86,7 @@ function DefenseRound({ mode, storage, playSound, registerActiveRoundReset, onBa
   const [seed, setSeed] = useState(() => saved?.seed ?? (Math.random() * 0x100000000) >>> 0)
   const [wave, setWave] = useState(saved?.wave ?? 1)
   const [level, setLevel] = useState(() => mode === 'endless' ? endlessLevel(seed, wave)
-    : levels.find(({id}) => id === mode) ?? levels[0])
+    : findCampaignLevel(mode) ?? tutorial)
   const [initial] = useState(() => saved?.round ?? newRound(level))
   const current = useRef(initial)
   const session = useRef({ seed, wave })
@@ -90,6 +96,8 @@ function DefenseRound({ mode, storage, playSound, registerActiveRoundReset, onBa
   const [paused, setPaused] = useState(initial.phase === 'playing')
   const [removing, setRemoving] = useState(false)
   const [selected, setSelected] = useState<UnitKind>('sentry')
+  const cues = useRef<BoardCue[]>([])
+  const nextCueId = useRef(0)
   const onWinRef = useRef(onWin)
   useEffect(() => { onWinRef.current = onWin }, [onWin])
   function update(next: typeof round) {
@@ -140,8 +148,15 @@ function DefenseRound({ mode, storage, playSound, registerActiveRoundReset, onBa
       accumulated += elapsed
       const before = current.current
       let next = before
-      while (accumulated >= tickMs) { next = step(next, level); accumulated -= tickMs }
+      while (accumulated >= tickMs) {
+        const cueTick = next.tick + 1
+        next = step(next, level, (event) => {
+          cues.current.push({ id: nextCueId.current++, tick: cueTick, event })
+        })
+        accumulated -= tickMs
+      }
       if (next !== before) {
+        cues.current = cues.current.filter(({ tick }) => next.tick - tick < cueDurationTicks)
         current.current = next; setRound(next)
         if (next.phase === 'won') {
           if (mode === 'endless') storage.saveHighScore(session.current.wave)
@@ -161,6 +176,7 @@ function DefenseRound({ mode, storage, playSound, registerActiveRoundReset, onBa
   }, [level, mode, paused, round.phase, storage])
 
   function replay() {
+    cues.current = []
     setRemoving(false); setSelected('sentry'); setPaused(false)
     if (mode === 'endless') {
       const nextSeed = (Math.random() * 0x100000000) >>> 0
@@ -173,16 +189,19 @@ function DefenseRound({ mode, storage, playSound, registerActiveRoundReset, onBa
     const nextLevel = endlessLevel(seed, wave + 1)
     const next = nextEndlessRound(current.current, nextLevel)
     if (next === current.current) return
+    cues.current = []
     session.current = { seed, wave: wave + 1 }
     setRemoving(false); setWave(wave + 1); setLevel(nextLevel); update(next)
   }
 
-  const preparing = mode === 'endless' && round.phase === 'ready'
+  const featured = mode === mossCamp.id
+  const preparingEndless = mode === 'endless' && round.phase === 'ready'
+  const preparing = (mode === 'endless' || featured) && round.phase === 'ready'
   const finished = round.phase === 'won' || round.phase === 'lost'
   function plant(lane: number, col: number) {
     if (paused) return
-    const next = preparing && removing ? removeEndlessUnit(current.current, lane, col)
-      : place(current.current, level, lane, col, selected, mode !== 'endless')
+    const next = preparingEndless && removing ? removeEndlessUnit(current.current, lane, col)
+      : place(current.current, level, lane, col, selected, !preparing)
     if (next !== current.current) { update(next); playSound('click') }
   }
 
@@ -205,10 +224,10 @@ function DefenseRound({ mode, storage, playSound, registerActiveRoundReset, onBa
   }
   const currentWave = level.spawns[round.cursor - 1]?.wave ?? 1
   const totalWaves = level.spawns.at(-1)?.wave ?? 1
-  const title = mode === 'endless' ? '无尽守夜' : `第 ${level.id} 关 · ${level.name}`
+  const title = mode === 'endless' || featured ? level.name : `第 ${level.id} 关 · ${level.name}`
   const outcome = round.phase === 'lost' ? '营地失守' : mode === 'endless' ? '已守住这波'
     : round.lives === 3 ? '通关 · 营地完好' : '成功守住营地'
-  const guidance = preparing && removing ? '点已占用格撤下单位，不返还光能。'
+  const guidance = preparingEndless && removing ? '点已占用格撤下单位，不返还光能。'
     : round.phase === 'ready' ? level.hint : units[selected].detail
 
   return <div className="firefly-round">
@@ -220,14 +239,15 @@ function DefenseRound({ mode, storage, playSound, registerActiveRoundReset, onBa
         <div><dt>营地</dt><dd>{round.lives}</dd></div>
         <div><dt>波次</dt><dd>{mode === 'endless' ? wave : `${currentWave}/${totalWaves}`}</dd></div>
       </dl>
-      {preparing && <button type="button" onClick={startWave}>开始本波</button>}
+      {preparing && <button type="button" onClick={startWave}>{featured ? '开始守夜' : '开始本波'}</button>}
       {round.phase === 'playing' && <button type="button" onClick={togglePause}>{paused ? '继续' : '暂停'}</button>}
     </div>
     <div className="firefly-battle">
       <div className="firefly-board-area">
         <DefenseBoard map={level.map} defenders={round.units} enemies={round.enemies}
+          cues={cues.current} tick={round.tick} paused={paused}
           warnings={warnings} locked={paused || finished} canPlace={round.energy >= units[selected].cost}
-          removing={preparing && removing} onCellClick={plant} />
+          removing={preparingEndless && removing} onCellClick={plant} />
         {(paused || finished) && <div className="firefly-overlay">
           <div className="firefly-result">
             <strong role="status">{paused ? '已暂停' : outcome}</strong>
@@ -246,10 +266,11 @@ function DefenseRound({ mode, storage, playSound, registerActiveRoundReset, onBa
             disabled={paused || finished}
             aria-label={`${unit.name}，${unit.cost} 光能`} title={unit.detail}
             onClick={() => { setRemoving(false); setSelected(kind) }}>
-            <span aria-hidden>{unit.icon}</span><strong>{unit.name}</strong><small>{unit.cost}</small>
+            <img className="firefly-card-art" src={unitArt[kind]} alt="" draggable={false} />
+            <span className="firefly-card-copy"><strong>{unit.name}</strong><small>{unit.cost}</small></span>
           </button>
         })}
-        {preparing && <button type="button" aria-pressed={removing} onClick={() => setRemoving(!removing)}>撤下单位</button>}
+        {preparingEndless && <button type="button" aria-pressed={removing} onClick={() => setRemoving(!removing)}>撤下单位</button>}
       </div>
     </div>
     <p className="firefly-guidance">{guidance}</p>

@@ -1,8 +1,8 @@
 export const units = {
-  sentry: { name: '萤火哨', icon: '✦', cost: 50, hp: 36, detail: '攻击同一路前方的敌人' },
-  shield: { name: '苔盾', icon: '⬟', cost: 35, hp: 120, detail: '挡住敌人，保护后排' },
-  frost: { name: '寒露花', icon: '❄', cost: 45, hp: 30, detail: '附近敌人减速约 25%，效果不叠加' },
-  lantern: { name: '灯笼草', icon: '☼', cost: 60, hp: 30, detail: '每 5 秒产出 10 光能' },
+  sentry: { name: '萤火哨', cost: 50, hp: 36, detail: '攻击同一路前方的敌人' },
+  shield: { name: '苔盾', cost: 35, hp: 120, detail: '挡住敌人，保护后排' },
+  frost: { name: '寒露花', cost: 45, hp: 30, detail: '附近敌人减速约 25%，效果不叠加' },
+  lantern: { name: '灯笼草', cost: 60, hp: 30, detail: '每 5 秒产出 10 光能' },
 } as const
 export type UnitKind = keyof typeof units
 export const enemyTypes = {
