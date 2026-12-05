@@ -16,3 +16,14 @@
   padding: .12rem .3rem; min-width: 1.45rem; border-radius: .5rem; font-size: .75rem;
   text-align: center; font-variant-numeric: tabular-nums;
 }
+.firefly-levels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+.firefly-levels button { display: grid; padding: .75rem; text-align: start; gap: .26rem; min-height: 3.4rem; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: .65rem; }
+.firefly-levels button:disabled { opacity: .65; }
+.firefly-levels button span, .firefly-detail { font-size: .84rem; }
+.firefly-round-title { font-size: 1.1rem; margin: .45rem 0; }
+.firefly-row-label { display: flex; justify-content: space-between; min-height: 1.2rem; font-size: .8rem; }
+.firefly-warning { font-weight: 700; }
+.firefly-lane button { position: relative; }
+.firefly-durability { position: absolute; right: .25rem; bottom: .14rem; font-size: .65rem; }
+.firefly-enemy[data-enemy="dash"] { background: #ffd27a; }
+.firefly-enemy[data-enemy="tank"] { background: #c2adfc; }

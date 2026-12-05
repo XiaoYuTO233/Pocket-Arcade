@@ -33,3 +33,73 @@ test('each unblocked enemy leaks once, losses stop further processing', () => {
   assert.equal(result.lives, 0)
   assert.equal(step(result, tutorial), result)
 })
+
+import { levels } from '../src/games/lane-defense/levels'
+import type { Level } from '../src/games/lane-defense/levels'
+import type { UnitKind } from '../src/games/lane-defense/balance'
+
+type Order = [seconds: number, lane: number, col: number, kind: UnitKind]
+function simulate(level: Level, orders: readonly Order[]) {
+  let round = { ...newRound(level), phase: 'playing' as const } as ReturnType<typeof newRound>
+  const queue = [...orders]
+  for (let frame = 0; frame < 2600 && round.phase === 'playing'; frame++) {
+    for (let i = queue.length - 1; i >= 0; i--) {
+      const [seconds, lane, col, kind] = queue[i]
+      if (round.tick < seconds * 20) continue
+      const next = place(round, level, lane, col, kind)
+      if (next !== round) { round = next; queue.splice(i, 1) }
+    }
+    round = step(round, level)
+  }
+  return round
+}
+
+const shot = (seconds: number, lane: number, col = 1): Order => [seconds, lane, col, 'sentry']
+const guard = (seconds: number, lane: number): Order => [seconds, lane, 3, 'shield']
+const frost = (seconds: number, lane: number): Order => [seconds, lane, 2, 'frost']
+const bank = (seconds: number, lane: number): Order => [seconds, lane, 0, 'lantern']
+
+test('all six authored levels can be cleared using units unlocked at that level', () => {
+  const plans: Order[][] = [
+    [shot(0,0)],
+    [shot(0,0),shot(0,1)],
+    [shot(0,0),shot(0,1),shot(0,2),guard(0,1),guard(20,0),guard(32,2)],
+    [shot(0,0),shot(0,1),shot(0,2),frost(0,1),guard(24,0),guard(34,2)],
+    [shot(0,0),shot(5,1),bank(0,2),shot(22,2),guard(27,1),guard(35,0),guard(43,2),
+      shot(50,1,4),shot(55,0,4),shot(60,2,4)],
+    [shot(0,0),shot(0,1),shot(0,2),guard(0,0),guard(20,1),guard(28,2),
+      shot(42,0,2),shot(49,1,2),shot(55,2,2),frost(69,0),guard(74,1)],
+  ]
+  for (const [i, level] of levels.entries()) {
+    const result = simulate(level, plans[i])
+    assert.equal(result.phase, 'won', 'level ' + level.id + ' result: ' + JSON.stringify(result))
+    assert.ok(result.lives >= 2, 'level ' + level.id + ' does not require perfect play')
+  }
+})
+
+test('finale supports distinct economy-first and defense-first openings without leaks', () => {
+  const level = levels[5]
+  const defense = [shot(0,0),shot(0,1),shot(0,2),guard(0,0),guard(20,1),guard(28,2),
+    shot(42,0,2),shot(49,1,2),shot(55,2,2),guard(71,0),guard(75,1)]
+  const economy = [bank(0,0),shot(0,0),shot(0,1),shot(14,2),guard(18,0),guard(21,1),
+    guard(26,2),shot(32,1,2),shot(38,0,2),shot(43,2,2),guard(68,0),guard(69,1),guard(71,2)]
+  for (const orders of [defense, economy]) {
+    const result = simulate(level, orders)
+    assert.equal(result.phase, 'won', JSON.stringify(result))
+    assert.equal(result.lives, 3, JSON.stringify(result))
+  }
+  assert.equal(simulate(level, [shot(0,0)]).phase, 'lost')
+})
+
+test('lantern pays only after five seconds and returns its cost after 30 seconds', () => {
+  const level: Level = { ...levels[5], spawns: [{tick: 10000,lane: 0,kind: 'grub',wave: 1}] }
+  let baseline = { ...newRound(level), phase: 'playing' as const } as ReturnType<typeof newRound>
+  let economy = place(newRound(level), level, 0, 0, 'lantern')
+  for (let t = 1; t <= 600; t++) {
+    baseline = step(baseline, level)
+    economy = step(economy, level)
+    if (t === 99) assert.equal(economy.energy, baseline.energy - 60)
+    if (t === 100) assert.equal(economy.energy, baseline.energy - 50)
+  }
+  assert.equal(economy.energy, baseline.energy)
+})
