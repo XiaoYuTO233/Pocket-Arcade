@@ -4,7 +4,7 @@
 
 游戏安装包、项目结构和新游戏接入示例均可在仓库中查看。 [正式 APK](pocket-arcade-release.apk) · [调试 APK](pocket-arcade-debug.apk) · [SHA-256 校验值](SHA256SUMS) · [开发者指引](docs/DEVELOPER_GUIDE.md)
 
-当前正式版本为 **0.4.2**（Android `versionCode` 为 `6`）；仓库中的调试 APK 仍为 0.4.1。正式包包含从原签名到个人签名的签名历史，可用于兼容的旧版覆盖更新并保留存档。日常安装推荐正式 APK。
+当前正式版本为 **0.4.2**（Android `versionCode` 为 `6`），仓库中的调试 APK 使用相同版本。正式包包含从原签名到个人签名的签名历史，可用于兼容的旧版覆盖更新并保留存档。日常安装推荐正式 APK。
 
 ## 2048 无限撤销版
 
