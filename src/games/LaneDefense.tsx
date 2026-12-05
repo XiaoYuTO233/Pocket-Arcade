@@ -1,9 +1,10 @@
 import { App as AndroidApp } from '@capacitor/app'
 import { Capacitor } from '@capacitor/core'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { GameProps } from './types'
-import { enemyTypes, units } from './lane-defense/balance'
-import type { UnitKind } from './lane-defense/balance'
+import { DefenseBoard } from './lane-defense/DefenseBoard'
+import { units } from './lane-defense/balance'
+import type { EnemyKind, UnitKind } from './lane-defense/balance'
 import { columns, newRound, place, step, tickMs, ticksPerSecond } from './lane-defense/engine'
 import { levels } from './lane-defense/levels'
 import { endlessLevel, nextEndlessRound, removeEndlessUnit } from './lane-defense/endless'
@@ -11,22 +12,45 @@ import { getActiveMode, readRound, saveRound } from './lane-defense/storage'
 import type { Mode } from './lane-defense/storage'
 import './lane-defense/lane-defense.css'
 
+const landscapeQuery = '(orientation: landscape)'
+const levelsPerPage = 8
+
+function subscribeToLandscape(listener: () => void) {
+  const media = window.matchMedia(landscapeQuery)
+  media.addEventListener('change', listener)
+  return () => media.removeEventListener('change', listener)
+}
+
+function isLandscape() {
+  return window.matchMedia(landscapeQuery).matches
+}
+
 export function LaneDefense({ game, storage, playSound, registerActiveRoundReset }: GameProps) {
+  const landscape = useSyncExternalStore(subscribeToLandscape, isLandscape)
   const [mode, setMode] = useState(() => getActiveMode(storage))
   const [completed, setCompleted] = useState(() => storage.getCompletedLevels())
+  const [page, setPage] = useState(0)
+  const pages = Math.ceil((levels.length + 1) / levelsPerPage)
+  const first = page * levelsPerPage
+  const endlessUnlocked = levels.every(({ id }) => completed.includes(id))
   const Icon = game.icon
   function choose(next: Mode | null) {
     storage.setSetting('active-mode', next)
     setMode(next)
   }
+  const heading = <div className="firefly-heading"><Icon size={22} aria-hidden />
+    <h1 id="firefly-title">{game.title}</h1></div>
   return <section className="game-layout firefly-game" data-color={game.color} aria-labelledby="firefly-title">
-    <div className="game-heading"><div className="game-heading-icon"><Icon size={24} aria-hidden /></div>
-      <div><div className="card-category">分路塔防</div><h1 id="firefly-title">{game.title}</h1></div></div>
-    {mode !== null ? <DefenseRound key={mode} mode={mode} storage={storage} playSound={playSound}
+    {!landscape ? <div className="firefly-rotate">
+      {heading}
+      <p role="status">请将设备横放后游玩</p>
+    </div> : mode !== null ? <DefenseRound key={mode} mode={mode} storage={storage} playSound={playSound}
       registerActiveRoundReset={registerActiveRoundReset} onBack={() => choose(null)}
-      onWin={() => { if (mode !== 'endless') setCompleted(storage.completeLevel(mode)) }} /> :
+      onWin={() => { if (mode !== 'endless') setCompleted(storage.completeLevel(mode)) }} /> : <div className="firefly-menu">
+      {heading}
       <div className="firefly-levels" role="group" aria-label="选择关卡">
-        {levels.map((option, index) => {
+        {levels.slice(first, first + levelsPerPage).map((option, offset) => {
+          const index = first + offset
           const locked = index > 0 && !completed.includes(levels[index - 1].id)
           const resume = !locked && readRound(storage, option.id)?.round.phase === 'playing'
           return <button type="button" key={option.id} disabled={locked} onClick={() => choose(option.id)}>
@@ -34,11 +58,17 @@ export function LaneDefense({ game, storage, playSound, registerActiveRoundReset
               : completed.includes(option.id) ? storage.getSetting('perfect:' + option.id, false) ? '无漏怪通关' : '已通关' : '开始'}</span>
           </button>
         })}
-        <button type="button" disabled={!levels.every(({id}) => completed.includes(id))} onClick={() => choose('endless')}>
-          <strong>无尽守夜</strong><span>{levels.every(({id}) => completed.includes(id))
-            ? `最高通过 ${storage.getHighScore()} 波` : '通关六关解锁'}</span>
-        </button>
-      </div>}
+        {page === pages - 1 && <button type="button" disabled={!endlessUnlocked} onClick={() => choose('endless')}>
+          <strong>无尽守夜</strong><span>{endlessUnlocked
+            ? `最高通过 ${storage.getHighScore()} 波` : '通关战役解锁'}</span>
+        </button>}
+      </div>
+      {pages > 1 && <nav className="firefly-pages" aria-label="关卡翻页">
+        <button type="button" disabled={page === 0} onClick={() => setPage(page - 1)}>上一页</button>
+        <span>{page + 1} / {pages}</span>
+        <button type="button" disabled={page === pages - 1} onClick={() => setPage(page + 1)}>下一页</button>
+      </nav>}
+    </div>}
   </section>
 }
 
@@ -156,48 +186,72 @@ function DefenseRound({ mode, storage, playSound, registerActiveRoundReset, onBa
     if (next !== current.current) { update(next); playSound('click') }
   }
 
-  return <>
-    <div className="firefly-toolbar"><button type="button" onClick={onBack}>选关</button>
-      {round.phase === 'playing' && <button type="button" onClick={() => { if (!paused) saveRound(storage, mode, { ...session.current, round: current.current }); setPaused(!paused) }}>{paused ? '继续' : '暂停'}</button>}</div>
-    <h2 className="firefly-round-title">{mode === 'endless' ? `第 ${wave} 波 · ` : `第 ${level.id} 关 · `}{level.name}</h2>
-    <div className="game-stats"><div><span>光能</span><strong>{round.energy}</strong></div>
-      <div><span>营地耐久</span><strong>{round.lives}</strong></div>
-      <div><span>来敌</span><strong>{round.cursor}/{level.spawns.length}</strong></div></div>
-    <p>{level.hint}</p>
-    <div className="firefly-toolbar" role="group" aria-label="防守单位">
-      {level.available.map((kind) => <button type="button" key={kind} aria-pressed={selected === kind && !removing}
-        onClick={() => { setRemoving(false); setSelected(kind) }}>{units[kind].icon} {units[kind].name} · {units[kind].cost}</button>)}
-      {preparing && <button type="button" aria-pressed={removing} onClick={() => setRemoving(!removing)}>撤下单位</button>}
+  function togglePause() {
+    if (!paused) saveRound(storage, mode, { ...session.current, round: current.current })
+    setPaused(!paused)
+  }
+
+  function startWave() {
+    setRemoving(false)
+    update({ ...current.current, phase: 'playing' })
+  }
+
+  const warnings = new Map<number, EnemyKind>()
+  if (!finished) {
+    for (const spawn of level.spawns.slice(round.cursor)) {
+      if (spawn.tick - round.tick > ticksPerSecond * 3) break
+      if (!warnings.has(spawn.lane)) warnings.set(spawn.lane, spawn.kind)
+    }
+  }
+  const currentWave = level.spawns[round.cursor - 1]?.wave ?? 1
+  const totalWaves = level.spawns.at(-1)?.wave ?? 1
+  const title = mode === 'endless' ? '无尽守夜' : `第 ${level.id} 关 · ${level.name}`
+  const outcome = round.phase === 'lost' ? '营地失守' : mode === 'endless' ? '已守住这波'
+    : round.lives === 3 ? '通关 · 营地完好' : '成功守住营地'
+  const guidance = preparing && removing ? '点已占用格撤下单位，不返还光能。'
+    : round.phase === 'ready' ? level.hint : units[selected].detail
+
+  return <div className="firefly-round">
+    <div className="firefly-hud">
+      <button type="button" onClick={onBack}>选关</button>
+      <h1 id="firefly-title">{title}</h1>
+      <dl className="firefly-stats">
+        <div><dt>光能</dt><dd>{round.energy}</dd></div>
+        <div><dt>营地</dt><dd>{round.lives}</dd></div>
+        <div><dt>波次</dt><dd>{mode === 'endless' ? wave : `${currentWave}/${totalWaves}`}</dd></div>
+      </dl>
+      {preparing && <button type="button" onClick={startWave}>开始本波</button>}
+      {round.phase === 'playing' && <button type="button" onClick={togglePause}>{paused ? '继续' : '暂停'}</button>}
     </div>
-    <p className="firefly-detail">{preparing && removing ? '点已占用格撤下单位，不返还光能。' : units[selected].detail}</p>
-    {Array.from({length: level.lanes}, (_, lane) => {
-      const warning = !finished && level.spawns.slice(round.cursor)
-        .find((spawn) => spawn.lane === lane && spawn.tick - round.tick <= ticksPerSecond * 3)
-      return <div key={lane} className="firefly-row">
-        <div className="firefly-row-label"><span>第 {lane + 1} 路</span><span className="firefly-warning">{warning ? `来袭：${enemyTypes[warning.kind].name}` : ''}</span></div>
-        <div className="firefly-lane" role="group" aria-label={`第 ${lane + 1} 路`}>
-          {Array.from({length: columns}, (_, col) => {
-            const unit = round.units.find((item) => item.lane === lane && item.col === col)
-            return <button key={col} type="button" aria-label={`第 ${lane + 1} 路第 ${col + 1} 格：${unit ? units[unit.kind].name : '空地'}`}
-              disabled={paused || finished || (preparing && removing ? !unit : Boolean(unit) || round.energy < units[selected].cost)}
-              onClick={() => plant(lane, col)}>{unit ? units[unit.kind].icon : '·'}
-              {unit && <span className="firefly-durability">{unit.hp}</span>}</button>
-          })}
-          {round.enemies.filter((enemy) => enemy.lane === lane).map((enemy) =>
-            <span key={enemy.id} className="firefly-enemy" data-enemy={enemy.kind} aria-hidden="true"
-              title={enemyTypes[enemy.kind].name}
-              style={{left: `${Math.min(96, Math.max(4, enemy.x / 50))}%`}}>
-              <span>{enemy.kind === 'dash' ? '»' : enemy.kind === 'tank' ? '◆' : '●'}</span> {enemy.hp}</span>)}
-        </div>
+    <div className="firefly-battle">
+      <div className="firefly-board-area">
+        <DefenseBoard lanes={level.lanes} columns={columns} defenders={round.units} enemies={round.enemies}
+          warnings={warnings} locked={paused || finished} canPlace={round.energy >= units[selected].cost}
+          removing={preparing && removing} onCellClick={plant} />
+        {(paused || finished) && <div className="firefly-overlay">
+          <div className="firefly-result">
+            <strong role="status">{paused ? '已暂停' : outcome}</strong>
+            <div className="firefly-result-actions">
+              {paused && <button type="button" onClick={togglePause}>继续游戏</button>}
+              {mode === 'endless' && round.phase === 'won' && <button type="button" onClick={continueWave}>准备下一波</button>}
+              {finished && <button type="button" onClick={replay}>再来一局</button>}
+            </div>
+          </div>
+        </div>}
       </div>
-    })}
-    <p role="status">{paused ? '已暂停' : round.phase === 'won'
-      ? mode === 'endless' ? '已守住这波。' : round.lives === 3 ? '通关！营地完好。' : '通关！成功守住营地。'
-      : round.phase === 'lost' ? '营地失守。' : '坚持到最后一只敌人被击退。'}</p>
-    <div className="firefly-toolbar">
-      {mode === 'endless' && round.phase === 'won' && <button type="button" onClick={continueWave}>准备下一波</button>}
-      {mode === 'endless' && round.phase === 'ready' && <button type="button" onClick={() => { setRemoving(false); update({ ...current.current, phase: 'playing' }) }}>开始本波</button>}
-      {finished && <button type="button" onClick={replay}>再来一局</button>}
+      <div className="firefly-deck" role="group" aria-label="防守单位">
+        {level.available.map((kind) => {
+          const unit = units[kind]
+          return <button type="button" key={kind} aria-pressed={selected === kind && !removing}
+            disabled={paused || finished}
+            aria-label={`${unit.name}，${unit.cost} 光能`} title={unit.detail}
+            onClick={() => { setRemoving(false); setSelected(kind) }}>
+            <span aria-hidden>{unit.icon}</span><strong>{unit.name}</strong><small>{unit.cost}</small>
+          </button>
+        })}
+        {preparing && <button type="button" aria-pressed={removing} onClick={() => setRemoving(!removing)}>撤下单位</button>}
+      </div>
     </div>
-  </>
+    <p className="firefly-guidance">{guidance}</p>
+  </div>
 }

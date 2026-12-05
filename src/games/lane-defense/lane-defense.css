@@ -1,35 +1,365 @@
-.firefly-game { margin-inline: auto; max-width: 38rem; }
-.firefly-game p { color: var(--muted, var(--quiet)); margin: .65rem 0; }
-.firefly-toolbar { display: flex; gap: .5rem; flex-wrap: wrap; margin-block: .6rem; }
-.firefly-toolbar button, .firefly-lane button {
-  border: 1px solid var(--line); border-radius: .65rem; background: var(--surface);
-  min-height: 2.75rem; color: var(--ink); padding: .35rem;
+.app-shell--firefly {
+  position: fixed;
+  inset: 0;
+  block-size: 100dvh;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: hidden;
+  overflow: clip;
+  overscroll-behavior: none;
+  touch-action: none;
+  background: var(--page);
+}
+
+.app-shell--firefly .shell {
+  padding-left: max(.5rem, env(safe-area-inset-left));
+  padding-right: max(.5rem, env(safe-area-inset-right));
+}
+
+.app-shell--firefly .header-inner {
+  min-height: 2.5rem;
+}
+
+.app-shell--firefly .header-back,
+.app-shell--firefly .icon-button {
+  min-height: 2.375rem;
+  height: 2.375rem;
+  min-width: 2.375rem;
+  margin: 0;
+  padding-inline: .4rem;
+}
+
+.app-shell--firefly .main-content {
+  min-height: 0;
+  padding-top: .25rem;
+  padding-bottom: max(.25rem, env(safe-area-inset-bottom));
+  overflow: hidden;
+  overflow: clip;
+}
+
+.app-shell--firefly .firefly-game {
+  height: 100%;
+  min-height: 0;
+  max-width: none;
+  padding: 0;
+}
+
+.firefly-game button {
+  border: 1px solid var(--line);
+  border-radius: .5rem;
+  background: var(--surface);
+  color: var(--ink);
   touch-action: manipulation;
 }
-.firefly-toolbar button[aria-pressed="true"] { border-color: var(--focus); }
-.firefly-lane { position: relative; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .27rem; margin-block: .45rem; }
-.firefly-lane button { min-height: 3.75rem; font-size: 1.3rem; }
-.firefly-lane button:disabled { cursor: default; }
-.firefly-enemy {
-  position: absolute; top: .1rem; transform: translateX(-50%); pointer-events: none;
-  color: #21142a; background: #f8a39c; border: 1px solid #934b44;
-  padding: .12rem .3rem; min-width: 1.45rem; border-radius: .5rem; font-size: .75rem;
-  text-align: center; font-variant-numeric: tabular-nums;
+
+.firefly-game button:focus-visible {
+  outline-offset: -3px;
 }
-.firefly-levels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
-.firefly-levels button { display: grid; padding: .75rem; text-align: start; gap: .26rem; min-height: 3.4rem; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: .65rem; }
-.firefly-levels button:disabled { opacity: .65; }
-.firefly-levels button span, .firefly-detail { font-size: .84rem; }
-.firefly-round-title { font-size: 1.1rem; margin: .45rem 0; }
-.firefly-row-label { display: flex; justify-content: space-between; min-height: 1.2rem; font-size: .8rem; }
-.firefly-warning { font-weight: 700; }
-.firefly-lane button { position: relative; }
-.firefly-durability { position: absolute; right: .25rem; bottom: .14rem; font-size: .65rem; }
+
+.firefly-game button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-surface);
+}
+
+.firefly-game button:disabled {
+  cursor: default;
+  color: var(--quiet);
+}
+
+.firefly-rotate {
+  height: 100%;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: .65rem;
+  color: var(--subtle);
+}
+
+.firefly-heading {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  color: var(--accent);
+}
+
+.firefly-heading h1 {
+  color: var(--ink);
+  font-size: 1.2rem;
+  font-weight: 800;
+}
+
+.firefly-menu {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: .5rem;
+  height: 100%;
+  max-width: 57rem;
+  margin-inline: auto;
+}
+
+.firefly-levels {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 4.5rem);
+  align-content: start;
+  gap: .4rem;
+}
+
+.firefly-levels button {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: .16rem;
+  padding: .35rem .5rem;
+  text-align: start;
+  line-height: 1.2;
+}
+
+.firefly-levels button strong { font-size: .875rem; }
+.firefly-levels button span { font-size: .75rem; color: var(--subtle); }
+.firefly-levels button:disabled { opacity: .68; }
+
+.firefly-pages,
+.firefly-result-actions {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: .5rem;
+}
+
+.firefly-round {
+  height: 100%;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: .25rem;
+}
+
+.firefly-hud {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: .35rem;
+}
+
+.firefly-hud h1 {
+  margin-inline-end: auto;
+  font-size: clamp(.8rem, 2.2vw, 1.12rem);
+  font-weight: 800;
+  line-height: 1.14;
+}
+
+.firefly-hud button,
+.firefly-pages button,
+.firefly-result-actions button {
+  min-height: 2.375rem;
+  padding-inline: .5rem;
+  flex: none;
+  font-size: .78rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.firefly-stats {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  padding-inline: .25rem;
+  color: var(--subtle);
+  font-size: .72rem;
+  white-space: nowrap;
+}
+
+.firefly-stats > div {
+  display: flex;
+  align-items: baseline;
+  gap: .2rem;
+}
+
+.firefly-stats dd {
+  color: var(--ink);
+  font-size: .95rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.firefly-battle {
+  min-height: 0;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: .35rem;
+}
+
+.firefly-board-area {
+  position: relative;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  align-items: center;
+}
+
+.firefly-board {
+  width: 100%;
+  height: 100%;
+  max-height: calc(var(--firefly-lanes) * 5.5rem);
+  display: grid;
+  grid-template-rows: repeat(var(--firefly-lanes), minmax(0, 1fr));
+  gap: .2rem;
+}
+
+.firefly-lane {
+  min-height: 0;
+  display: grid;
+  grid-template-columns: .8rem minmax(0, 1fr);
+  align-items: stretch;
+  gap: .15rem;
+}
+
+.firefly-lane-number {
+  align-self: center;
+  text-align: center;
+  color: var(--subtle);
+  font-size: .7rem;
+  font-weight: 750;
+}
+
+.firefly-cells {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--firefly-columns), minmax(0, 1fr));
+  gap: .13rem;
+}
+
+.firefly-cells button {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  background: var(--raised);
+  font-size: 1.05rem;
+}
+
+.firefly-cells button[data-occupied="true"] {
+  background: var(--accent-surface);
+  color: var(--accent);
+}
+
+.firefly-durability {
+  position: absolute;
+  right: .18rem;
+  bottom: .08rem;
+  color: var(--ink);
+  font-size: .64rem;
+}
+
+.firefly-enemy,
+.firefly-warning {
+  position: absolute;
+  top: .08rem;
+  z-index: 1;
+  padding: .06rem .18rem;
+  border-radius: .25rem;
+  pointer-events: none;
+  font-size: .68rem;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+.firefly-enemy {
+  transform: translateX(-50%);
+  color: #21142a;
+  background: #f8a39c;
+  border: 1px solid #934b44;
+  font-variant-numeric: tabular-nums;
+}
+
 .firefly-enemy[data-enemy="dash"] { background: #ffd27a; }
 .firefly-enemy[data-enemy="tank"] { background: #c2adfc; }
-.firefly-enemy { white-space: nowrap; line-height: 1.15; }
-@media (max-width: 360px) {
-  .firefly-game .game-stats { gap: .25rem; }
-  .firefly-toolbar { gap: .3rem; }
-  .firefly-lane button { padding-inline: 0; }
+
+.firefly-warning {
+  right: .06rem;
+  color: #271b0b;
+  background: #ffd27a;
+  font-weight: 750;
+}
+
+.firefly-deck {
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(5.3rem, 1fr));
+  gap: .25rem;
+  width: min(100%, 39rem);
+  margin-inline: auto;
+}
+
+.firefly-deck button {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: .26rem;
+  min-height: 2.5rem;
+  padding-inline: .15rem;
+  font-size: .74rem;
+  white-space: nowrap;
+}
+
+.firefly-deck small {
+  color: var(--subtle);
+  font-size: .68rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.firefly-guidance {
+  color: var(--subtle);
+  text-align: center;
+  font-size: .72rem;
+  line-height: 1.23;
+}
+
+.firefly-overlay {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--page) 65%, transparent);
+}
+
+.firefly-result {
+  display: grid;
+  gap: .65rem;
+  padding: .75rem 1rem;
+  text-align: center;
+  background: var(--surface);
+  border: 1px solid var(--accent);
+  border-radius: .7rem;
+}
+
+@media (max-height: 390px) {
+  .firefly-battle {
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr) clamp(4.7rem, 13vw, 6.4rem);
+  }
+
+  .firefly-deck {
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: minmax(0, 2.65rem);
+    align-content: center;
+    width: 100%;
+  }
+
+  .firefly-deck button {
+    min-height: 0;
+  }
+
+  .firefly-levels {
+    grid-auto-rows: minmax(0, 3.6rem);
+  }
+}
+
+@media (max-width: 540px) {
+  .app-shell--firefly .restart-button span { display: none; }
+  .firefly-levels { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .firefly-stats { gap: .26rem; }
 }

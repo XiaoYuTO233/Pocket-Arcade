@@ -1,5 +1,5 @@
 import { App as AndroidApp } from '@capacitor/app'
-import { Capacitor } from '@capacitor/core'
+import { Capacitor, registerPlugin } from '@capacitor/core'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { AppHeader } from './components/AppHeader'
 import { Lobby } from './components/Lobby'
@@ -12,6 +12,10 @@ import {
 } from './services/navigation'
 import { StorageService } from './services/storage'
 import type { Preferences, Theme } from './services/storage'
+
+const AppOrientation = registerPlugin<{
+  setLandscape(options: { landscape: boolean }): Promise<void>
+}>('AppOrientation')
 
 function applyTheme(theme: Theme) {
   document.documentElement.dataset.theme = theme
@@ -26,6 +30,7 @@ export function App() {
   const gameRoute = isSudokuTechniques ? sudokuLevelsHash : hash
   const game = gameRegistry.find((module) => gameHash(module.id) === gameRoute)
   const gameId = game?.id
+  const isFirefly = gameId === 'lane-defense'
   const storage = useMemo(() => gameId ? StorageService.forGame(gameId) : null, [gameId])
   const Game = game?.component
   const main = useRef<HTMLElement>(null)
@@ -52,6 +57,13 @@ export function App() {
     main.current?.focus({ preventScroll: true })
     window.scrollTo(0, 0)
   }, [page])
+
+  useEffect(() => {
+    if (Capacitor.getPlatform() !== 'android') return
+    void AppOrientation.setLandscape({ landscape: isFirefly }).catch((error: unknown) => {
+      console.error('Failed to set the app orientation', error)
+    })
+  }, [isFirefly])
 
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return
@@ -91,7 +103,7 @@ export function App() {
   }
 
   return (
-    <div className="app-shell overscroll-none select-none">
+    <div className={isFirefly ? 'app-shell app-shell--firefly select-none' : 'app-shell overscroll-none select-none'}>
       <AppHeader
         inGame={Boolean(game)}
         backLabel={isSudokuTechniques ? '返回选关' : '返回大厅'}

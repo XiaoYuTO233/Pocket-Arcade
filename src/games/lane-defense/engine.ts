@@ -8,7 +8,7 @@ export { tutorial } from './levels'
 export const columns = 5
 export const tickMs = 50
 export const ticksPerSecond = 1000 / tickMs
-const cellWidth = 1000
+export const cellWidth = 1000
 export const cellX = (col: number) => col * cellWidth + cellWidth / 2
 export const sentryCost = units.sentry.cost
 
