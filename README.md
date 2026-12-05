@@ -62,11 +62,11 @@
 
 ## 萤火守夜
 
-原创离线分路塔防。选择防守单位，再点击对应格子布阵，守住左侧营地。「苔灯营地」从选关第一张卡进入，三路八列，先布阵再迎接四波敌人。六道教学关逐步引入多路来敌、苔盾、寒露花和灯笼草，通关六道教学关后解锁无尽守夜。关卡记录是否无漏怪，无尽记录最高通过波次。无尽波次间可重新布阵。
+原创离线分路塔防。横屏战役分为苔灯营地、雾溪木桥、风啸树冠三章，共十二关。先布阵再开战，后期先选最多五种已解锁友军。雾溪积水禁止部署，树冠顺风让敌人提速，终关首领会预警后换路。选关页的「教学与无尽」保留原有六关，通关后解锁无尽守夜。
 
 返回大厅、刷新或切到后台后会保存本局，进行中的盘面以暂停状态恢复。顶部重开仅清除当前所选关卡或无尽局，不影响其他关卡或长期记录。所有资源随应用打包。运行 `npm run verify:lane-defense` 验证关卡可通、数值试算、续局和无尽波次。
 
-仓库中的 0.4.2 调试与正式 APK 包含六关原型。横屏的「苔灯营地」可从本分支源码构建体验。 [萤火守夜开发文档](docs/games/lane-defense.md)
+仓库中的 0.4.2 调试与正式 APK 包含六关原型。横屏战役可从本分支源码构建体验。 [萤火守夜开发文档](docs/games/lane-defense.md)
 
 ## 本地开发
 
@@ -89,7 +89,7 @@ npm ci
 npm run android:apk
 ```
 
-调试 APK 生成于 `android/app/build/outputs/apk/debug/app-debug.apk`。首次构建需要下载 npm 和 Gradle 依赖，应用运行时使用 APK 内的资源。Android 工程锁定竖屏；系统返回键在游戏页返回大厅。
+调试 APK 生成于 `android/app/build/outputs/apk/debug/app-debug.apk`。首次构建需要下载 npm 和 Gradle 依赖，应用运行时使用 APK 内的资源。应用默认竖屏，进入萤火守夜切换横屏。系统返回键在游戏页返回大厅。
 
 调试包使用旧签名：通过环境变量提供 `POCKET_ARCADE_KEYSTORE`（PKCS#12 文件路径）、`POCKET_ARCADE_STORE_PASSWORD`、`POCKET_ARCADE_KEY_ALIAS` 和 `POCKET_ARCADE_KEY_PASSWORD`。未提供时使用本机默认调试签名。正式包另外需要 `POCKET_ARCADE_RELEASE_KEYSTORE`、`POCKET_ARCADE_RELEASE_STORE_PASSWORD`、`POCKET_ARCADE_RELEASE_KEY_ALIAS` 和 `POCKET_ARCADE_RELEASE_KEY_PASSWORD`；运行 `npm run android:release` 会用新旧密钥和 `signing/lineage.bin` 签名并验证 `android/app/build/outputs/apk/release/app-release.apk`。需要配置 `ANDROID_HOME` 或 `APKSIGNER`。旧设备会按 Android 的签名轮换兼容机制验证旧签名；迁移到新签名的设备可能无法再覆盖安装仅使用旧签名的调试包。密钥和密码不要提交到仓库。
 

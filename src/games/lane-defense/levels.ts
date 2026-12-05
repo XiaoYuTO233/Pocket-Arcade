@@ -11,10 +11,12 @@ export interface Level {
   startingEnergy: number
   available: readonly UnitKind[]
   spawns: readonly Spawn[]
+  windLanes?: readonly number[]
+  bossShifts?: readonly number[]
 }
 
 type Pack = [seconds: number, lane: number, kind?: EnemyKind]
-function chart(...waves: Pack[][]): Spawn[] {
+export function chart(...waves: Pack[][]): Spawn[] {
   return waves.flatMap((wave, i) => wave.map(([seconds, lane, kind = 'grub']) =>
     ({ tick: seconds * 20, lane, kind, wave: i + 1 })))
     .sort((a, b) => a.tick - b.tick)
@@ -62,8 +64,4 @@ export const mossCamp: Level = {
     [[125, 1, 'tank'], [125, 0, 'dash'], [131, 0, 'tank'], [134, 2, 'dash'], [138, 1], [143, 2, 'tank'],
       [149, 1, 'dash'], [152, 0], [158, 1, 'tank'], [161, 0, 'dash'], [165, 2, 'dash']],
   ),
-}
-
-export function findCampaignLevel(id: number) {
-  return id === mossCamp.id ? mossCamp : levels.find((level) => level.id === id)
 }

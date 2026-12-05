@@ -1,34 +1,57 @@
-.firefly-board[data-map="moss-camp"] {
+:is([data-map="moss-camp"], [data-scenic="moss-camp"]) {
+  --firefly-scene: url('../../assets/firefly-watch/moss-camp.webp');
+}
+
+:is([data-map="mist-bridge"], [data-scenic="mist-bridge"]) {
+  --firefly-scene: url('../../assets/firefly-watch/mist-bridge.webp');
+}
+
+:is([data-map="wind-crown"], [data-scenic="wind-crown"]) {
+  --firefly-scene: url('../../assets/firefly-watch/wind-crown.webp');
+}
+
+.firefly-board:is([data-map="moss-camp"], [data-map="mist-bridge"], [data-map="wind-crown"]) {
   isolation: isolate;
   padding: clamp(.5rem, 2vw, 1.2rem) clamp(.45rem, 4%, 3rem) .45rem;
   border: 1px solid #627c60;
   border-radius: .75rem;
-  background: #1f3540 url('../../assets/firefly-watch/moss-camp.webp') center / 100% 100% no-repeat;
+  background: #1f3540 var(--firefly-scene) center / 100% 100% no-repeat;
 }
 
-.firefly-board[data-map="moss-camp"] .firefly-cells button {
+.firefly-board[data-map="wind-crown"] {
+  padding: .15rem .25rem;
+}
+
+.firefly-board:is([data-map="moss-camp"], [data-map="mist-bridge"], [data-map="wind-crown"]) .firefly-cells button {
   border-color: #c5db9b38;
   background: linear-gradient(#87be6d1a, #0f282382);
   color: #d7e5c6;
 }
 
-.firefly-board[data-map="moss-camp"] .firefly-cells button[data-occupied="true"] {
+.firefly-board:is([data-map="moss-camp"], [data-map="mist-bridge"], [data-map="wind-crown"]) .firefly-cells button[data-occupied="true"] {
   border-color: #ecc67885;
   background: radial-gradient(ellipse at 50% 90%, #b898453f, #152b2660 72%);
 }
 
-.firefly-board[data-map="moss-camp"] .firefly-lane-number {
+.firefly-board:is([data-map="moss-camp"], [data-map="mist-bridge"], [data-map="wind-crown"]) .firefly-lane-number {
   color: #e9efce;
   text-shadow: 0 1px 3px #101c23;
 }
 
-.firefly-levels button[data-featured="true"] {
-  background: linear-gradient(90deg, #132422f5, #13242270), url('../../assets/firefly-watch/moss-camp.webp') center 48% / cover;
+.firefly-board[data-map="mist-bridge"] .firefly-cells button[data-deployable="false"] {
+  border-style: dashed;
+  border-color: #9ddaffac;
+  background: repeating-linear-gradient(168deg, #41788b81 0 5px, #203849bd 5px 10px);
+  color: #e0f2f8;
+}
+
+.firefly-levels button[data-scenic] {
+  background: linear-gradient(90deg, #132422f5, #13242270), var(--firefly-scene) center 48% / cover;
   border-color: #8ba36e;
   color: #fff0bb;
 }
 
-.firefly-levels button[data-featured="true"] span {
+.firefly-levels button[data-scenic] span {
   color: #e4efcc;
 }
 
@@ -96,6 +119,35 @@
 
 .firefly-enemy {
   transition: left 50ms linear;
+}
+
+.firefly-enemy[data-enemy="boss"] {
+  width: clamp(4.2rem, 13vw, 8rem);
+  filter: drop-shadow(0 0 .22rem #ba78ce);
+}
+
+.firefly-enemy[data-enemy="boss"] .firefly-enemy-hp > span {
+  background: #ef9bff;
+}
+
+.firefly-enemy[data-boss-charge="true"] img {
+  animation: none;
+  filter: brightness(1.2) drop-shadow(0 0 .4rem #ef8dff);
+}
+
+.firefly-lane[data-wind] .firefly-cells {
+  border-radius: .45rem;
+  box-shadow: inset 0 0 .65rem #8ceaff60;
+}
+
+.firefly-lane[data-wind="forecast"] .firefly-cells {
+  outline: 1px dashed #bde9ff;
+  outline-offset: -1px;
+}
+
+.firefly-lane[data-boss-warning="true"] .firefly-cells {
+  outline: 2px dashed #ffb8ee;
+  outline-offset: -2px;
 }
 
 .firefly-enemy img {

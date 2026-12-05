@@ -20,6 +20,9 @@ interface DefenseBoardProps {
   cues?: readonly BoardCue[]
   tick?: number
   paused?: boolean
+  windLane?: number
+  windPreview?: number
+  bossWarning?: number
   warnings: ReadonlyMap<number, EnemyKind>
   locked: boolean
   canPlace: boolean
@@ -52,19 +55,22 @@ function position(x: number, worldWidth: number) {
 }
 
 export function DefenseBoard({
-  map, defenders, enemies, cues = [], tick = 0, paused = false, warnings, locked, canPlace, removing, onCellClick,
+  map, defenders, enemies, cues = [], tick = 0, paused = false, windLane, windPreview, bossWarning,
+  warnings, locked, canPlace, removing, onCellClick,
 }: DefenseBoardProps) {
   const { columns, lanes } = map
   const worldWidth = columns * cellWidth
   const gridStyle = { '--firefly-lanes': lanes.length, '--firefly-columns': columns } as CSSProperties
 
-  return <div className="firefly-board" data-map={map.id} data-paused={paused} style={gridStyle}
+  return <div className="firefly-board" data-map={map.id} data-rows={lanes.length} data-paused={paused} style={gridStyle}
     role="group" aria-label="战场">
     {lanes.map((path, lane) => {
       const warning = warnings.get(lane)
       const laneDefenders = defenders.filter((unit) => unit.lane === lane)
       const laneEnemies = enemies.filter((enemy) => enemy.lane === lane)
-      return <div className="firefly-lane" key={lane} role="group" aria-label={`第 ${lane + 1} 路`}>
+      const wind = lane === windPreview ? 'forecast' : lane === windLane ? 'active' : undefined
+      return <div className="firefly-lane" key={lane} role="group" aria-label={`第 ${lane + 1} 路`}
+        data-wind={wind} data-boss-warning={lane === bossWarning}>
         <span className="firefly-lane-number" aria-hidden>{lane + 1}</span>
         <div className="firefly-cells">
           {Array.from({ length: columns }, (_, col) => {
@@ -92,6 +98,7 @@ export function DefenseBoard({
             return <span key={enemy.id} className="firefly-enemy" data-enemy={enemy.kind} aria-hidden
               data-motion={windingUp ? 'windup' : stopped ? 'attack' : 'walk'}
               data-slowed={isSlowed(enemy, laneDefenders)}
+              data-boss-charge={Boolean(enemy.boss?.shiftAt)}
               title={enemyTypes[enemy.kind].name} style={{ left: position(enemy.x, worldWidth) }}>
               <img src={enemyArt[enemy.kind]} alt="" />
               <span className="firefly-enemy-hp"><span style={{ width: `${enemy.hp / enemyTypes[enemy.kind].hp * 100}%` }} /></span>
@@ -101,9 +108,9 @@ export function DefenseBoard({
             <span className="firefly-cue" data-cue={cue.event.kind} key={cue.id} aria-hidden>
               {cueLayer(cue, worldWidth)}
             </span>)}
-          {warning && <span className="firefly-warning"
+          {(warning || bossWarning === lane) && <span className="firefly-warning"
             style={{ right: `calc(${(columns - path.entrance) / columns * 100}% + .06rem)` }}>
-            来袭 · {enemyTypes[warning].name}
+            {bossWarning === lane ? '首领将转向此路' : warning && `来袭 · ${enemyTypes[warning].name}`}
           </span>}
         </div>
       </div>

@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { enemyTypes } from '../src/games/lane-defense/balance'
-import { newRound, place, step, tutorial } from '../src/games/lane-defense/engine'
-import type { BattleCue } from '../src/games/lane-defense/engine'
-import { cellWidth, cellX, defineMap } from '../src/games/lane-defense/maps'
+import { campaignLevels, canOpenCampaignLevel, chapters } from '../src/games/lane-defense/campaign'
+import { bossShiftTicks, chooseLoadout, newRound, place, step, tutorial } from '../src/games/lane-defense/engine'
+import type { BattleCue, Round } from '../src/games/lane-defense/engine'
+import { canDeployOn, cellWidth, cellX, defineMap } from '../src/games/lane-defense/maps'
 
 test('first placement starts the tutorial, rejects invalid or duplicate cells, and charges once', () => {
   const start = newRound()
@@ -42,7 +43,7 @@ import type { Level } from '../src/games/lane-defense/levels'
 import type { UnitKind } from '../src/games/lane-defense/balance'
 
 type Order = [seconds: number, lane: number, col: number, kind: UnitKind]
-function simulate(level: Level, orders: readonly Order[]) {
+function simulate(level: Level, orders: readonly Order[], observe?: (round: Round) => void) {
   let round = { ...newRound(level), phase: 'playing' as const } as ReturnType<typeof newRound>
   const queue = [...orders]
   const end = (level.spawns.at(-1)?.tick ?? 0) + 1400
@@ -54,6 +55,7 @@ function simulate(level: Level, orders: readonly Order[]) {
       if (next !== round) { round = next; queue.splice(i, 1) }
     }
     round = step(round, level)
+    observe?.(round)
   }
   return round
 }
@@ -311,14 +313,15 @@ test('Moss Camp supports different openings while requiring more than an opening
   assert.equal(simulate(mossCamp, firepower.slice(0, 3)).phase, 'lost')
 })
 
-test('Moss Camp is available before the old campaign and restores preparation and combat', () => {
+test('Moss Camp sample saves restore before the first story chapter is completed', () => {
   const storage = memoryStorage()
   storage.setSetting('active-mode', mossCamp.id)
-  assert.equal(getActiveMode(storage), mossCamp.id)
+  assert.equal(getActiveMode(storage), null)
   const ready = place(newRound(mossCamp), mossCamp, 2, 7, 'sentry', false)
   assert.equal(ready.phase, 'ready')
   assert.equal(step(ready, mossCamp), ready)
   saveRound(storage, mossCamp.id, { round: ready, seed: 0, wave: 1 })
+  assert.equal(getActiveMode(storage), mossCamp.id)
   assert.deepEqual(readRound(storage, mossCamp.id)?.round, ready)
   let playing = { ...ready, phase: 'playing' } as ReturnType<typeof newRound>
   for (let i = 0; i < 150; i++) playing = step(playing, mossCamp)
@@ -342,4 +345,128 @@ test('battle visuals report combat events without changing simulation state', ()
   assert.deepEqual(withCues, withoutCues)
   const kinds = new Set(events.map(({ kind }) => kind))
   for (const kind of ['shot', 'light', 'bite', 'fallen-enemy'] as const) assert.ok(kinds.has(kind), kind)
+})
+
+test('the twelve story levels unlock in order without absorbing tutorial or sample progress', () => {
+  assert.deepEqual(chapters.map(({ levels: stages }) => stages.length), [4, 4, 4])
+  assert.deepEqual(chapters.map(({ levels: [first] }) => [first.map.lanes.length, first.map.columns]), [[3, 8], [4, 9], [5, 10]])
+  const ids = campaignLevels.map(({ id }) => id)
+  assert.equal(new Set([...ids, ...levels.map(({ id }) => id)]).size, 18)
+  assert.equal(canOpenCampaignLevel(11, [mossCamp.id]), false)
+  const storage = memoryStorage()
+  for (const [index, id] of ids.entries()) {
+    storage.setSetting('active-mode', id)
+    assert.equal(getActiveMode(storage), id)
+    if (index + 1 < ids.length) {
+      storage.setSetting('active-mode', ids[index + 1])
+      assert.equal(getActiveMode(storage), null)
+    }
+    storage.completeLevel(id)
+  }
+  storage.setSetting('active-mode', 'endless')
+  assert.equal(getActiveMode(storage), null)
+})
+
+function chapterOrders(level: Level, economy: boolean): Order[] {
+  const { map } = level
+  const useLight = economy && level.available.includes('lantern')
+  const orders: Order[] = useLight ? [bank(0, 0)] : []
+  for (const [lane] of map.lanes.entries()) {
+    const cells = Array.from({ length: map.columns }, (_, col) => col)
+      .filter((col) => canDeployOn(map, lane, col) && !(useLight && lane === 0 && col === 0))
+    const lead = cells.findLast((col) => col <= map.columns - (economy && !useLight ? 3 : 4))!
+    const rear = cells.findLast((col) => col < lead)!
+    const front = cells.find((col) => col > lead)!
+    const rest = cells.filter((col) => col !== lead && col !== rear && col !== front)
+    orders.push(shot(useLight && lane === map.lanes.length - 1 ? 14 : 0, lane, lead))
+    orders.push(shot(22 + lane * 8, lane, rear))
+    orders.push([43 + lane * 8, lane, front, 'shield'])
+    orders.push(shot(73 + lane * 9, lane, rest.at(-2)!))
+    orders.push(shot(107 + lane * 8, lane, rest.at(-1)!))
+  }
+  return orders
+}
+
+function finaleOrders(economy: boolean): Order[] {
+  const orders: Order[] = economy ? [bank(0, 0)] : []
+  for (let lane = 0; lane < 5; lane++) orders.push(shot(economy && lane === 3 ? 12 : 0, lane, 5))
+  for (const [i, lane] of [1, 3, 2, 0, 4].entries()) orders.push(shot(16 + 11 * i, lane, economy ? 3 : 6))
+  for (const [i, lane] of [1, 3, 2].entries()) orders.push(shot(77 + 10 * i, lane, economy ? 6 : 9))
+  for (const [i, lane] of [2, 3, 1, 4, 0].entries()) orders.push([110 + i * 8, lane, economy ? 9 : 8, 'shield'])
+  return orders.reverse()
+}
+
+test('each story battle is beatable with two openings, with perfect runs for chapter finales', () => {
+  for (const [index, level] of campaignLevels.entries()) {
+    assert.ok(level.spawns.every(({ lane }) => lane >= 0 && lane < level.map.lanes.length))
+    if (level.windLanes) {
+      assert.equal(level.windLanes.length, level.spawns.at(-1)?.wave)
+      assert.ok(level.windLanes.every((lane) => lane >= 0 && lane < level.map.lanes.length))
+    }
+    for (const economy of [false, true]) {
+      const orders = level.bossShifts ? finaleOrders(economy) : chapterOrders(level, economy)
+      const result = simulate(level, orders)
+      assert.equal(result.phase, 'won', `level ${level.id}, economy ${economy}`)
+      if ((index + 1) % 4 === 0) assert.equal(result.lives, 3, `finale ${level.id}, economy ${economy}`)
+    }
+  }
+})
+
+test('a selected loadout gates deployments and persists through restored battles', () => {
+  const initial = newRound(mossCamp)
+  assert.equal(chooseLoadout(initial, mossCamp, []), initial)
+  assert.equal(chooseLoadout(initial, mossCamp, ['sentry', 'sentry']), initial)
+  const ready = chooseLoadout(initial, mossCamp, ['sentry', 'frost'])
+  assert.equal(place(ready, mossCamp, 0, 0, 'lantern'), ready)
+  const active = place(ready, mossCamp, 0, 1, 'sentry')
+  assert.equal(chooseLoadout(active, mossCamp, ['lantern']), active)
+  const storage = memoryStorage()
+  saveRound(storage, mossCamp.id, { round: step(active, mossCamp), wave: 1, seed: 0 })
+  assert.deepEqual(readRound(storage, mossCamp.id)?.round.loadout, ['sentry', 'frost'])
+  assert.equal(validateRound({ ...active, loadout: ['shield'] }, mossCamp), null)
+})
+
+test('wind increases movement on the announced lane and switches on the first spawn of the next wave', () => {
+  const windy: Level = {
+    ...chapters[2].levels[0],
+    windLanes: [1, 0],
+    spawns: [{ tick: 1, lane: 0, kind: 'grub', wave: 1 }, { tick: 1, lane: 1, kind: 'grub', wave: 1 },
+      { tick: 2, lane: 0, kind: 'grub', wave: 2 }],
+  }
+  const first = step({ ...newRound(windy), phase: 'playing' }, windy)
+  assert.deepEqual(first.enemies.map(({ x }) => x), [9975, 9970])
+  const second = step(first, windy)
+  assert.deepEqual(second.enemies.map(({ x }) => x), [9945, 9945, 9970])
+})
+
+test('the boss warns four seconds before both route changes and a warning survives reload', () => {
+  const level = campaignLevels.at(-1)!
+  const route = new Set<number>()
+  const announced = new Set<number>()
+  let warning: Round | undefined
+  simulate(level, finaleOrders(true), (state) => {
+    const foe = state.enemies.find(({ kind }) => kind === 'boss')
+    if (!foe?.boss) return
+    route.add(foe.lane)
+    if (foe.boss.shiftAt > 0 && !announced.has(foe.boss.stage)) {
+      announced.add(foe.boss.stage)
+      assert.equal(foe.boss.shiftAt - state.tick, bossShiftTicks)
+      warning ??= state
+    }
+  })
+  assert.deepEqual([...route], [1, 3, 2])
+  assert.deepEqual([...announced], [0, 1])
+  assert.ok(warning)
+  const storage = memoryStorage()
+  saveRound(storage, level.id, { round: warning, wave: 1, seed: 0 })
+  const restored = readRound(storage, level.id)
+  assert.ok(restored)
+  let live = warning
+  let resumed = restored.round
+  for (let count = 0; count < bossShiftTicks; count++) {
+    live = step(live, level)
+    resumed = step(resumed, level)
+  }
+  assert.deepEqual(resumed, live)
+  assert.equal(resumed.enemies.find(({ kind }) => kind === 'boss')?.lane, 3)
 })

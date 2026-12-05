@@ -53,4 +53,19 @@ export const maps = {
     columns: 8,
     lanes: Array.from({ length: 3 }, () => ({ camp: 0, entrance: 8 })),
   }),
+  mistBridge: defineMap({
+    id: 'mist-bridge',
+    columns: 9,
+    lanes: [
+      { camp: 0, entrance: 9 },
+      { camp: 0, entrance: 9, blockedColumns: [3, 4] },
+      { camp: 0, entrance: 9, blockedColumns: [4, 5] },
+      { camp: 0, entrance: 9 },
+    ],
+  }),
+  windCrown: defineMap({
+    id: 'wind-crown',
+    columns: 10,
+    lanes: Array.from({ length: 5 }, () => ({ camp: 0, entrance: 10 })),
+  }),
 }

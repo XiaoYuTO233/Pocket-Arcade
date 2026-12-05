@@ -9,6 +9,7 @@ export const enemyTypes = {
   grub: { name: '巡夜虫', hp: 30, speed: 25, bite: 7 },
   dash: { name: '飞奔虫', hp: 30, speed: 56, bite: 6 },
   tank: { name: '甲虫', hp: 100, speed: 17, bite: 12 },
+  boss: { name: '枯枝巨蠹', hp: 360, speed: 17, bite: 18 },
 } as const
 export type EnemyKind = keyof typeof enemyTypes
 export const energyCap = 300
