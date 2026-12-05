@@ -6,13 +6,20 @@ import type { CampaignRulesVersion } from './campaign'
 import { bossShiftTicks, enemyMaxHp, ticksPerSecond } from './engine'
 import type { Round } from './engine'
 import { flareCooldown, flareDuration } from './items'
-import { endlessLevel } from './endless'
+import { currentEndlessRules, endlessLevel } from './endless'
+import type { EndlessRulesVersion } from './endless'
 import { levels, mossCamp } from './levels'
 import type { Level } from './levels'
 import { canDeployOn, cellWidth } from './maps'
 
 export type Mode = number | 'endless'
-export interface SavedRound { round: Round; wave: number; seed: number; rules: CampaignRulesVersion }
+export interface SavedRound {
+  round: Round
+  wave: number
+  seed: number
+  rules: CampaignRulesVersion
+  endlessRules?: EndlessRulesVersion
+}
 const object = (value: unknown): value is Record<string, unknown> =>
   Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 const int = (value: unknown, min: number, max: number): value is number =>
@@ -35,10 +42,16 @@ export function readRound(storage: GameStorage, mode: Mode): SavedRound | null {
   if (!object(value) || !int(value.wave, 1, 1e9) || !int(value.seed, 0, 0xffffffff)) return null
   const rules = value.version === 1 ? 1 : value.version === 2 ? value.rules : undefined
   if (rules !== 1 && rules !== 2) return null
-  const level = mode === 'endless' ? endlessLevel(value.seed, value.wave) : findCampaignLevel(mode, rules)
+  let endlessRules: EndlessRulesVersion | undefined
+  if (mode === 'endless') {
+    const stored = value.version === 1 || value.endlessRules === undefined ? 1 : value.endlessRules
+    if (stored !== 1 && stored !== 2) return null
+    endlessRules = stored
+  }
+  const level = mode === 'endless' ? endlessLevel(value.seed, value.wave, endlessRules) : findCampaignLevel(mode, rules)
   if (!level) return null
   const round = validateRound(value.round, level)
-  return round ? { round, wave: value.wave, seed: value.seed, rules } : null
+  return round ? { round, wave: value.wave, seed: value.seed, rules, ...(endlessRules ? { endlessRules } : {}) } : null
 }
 
 export function validateRound(r: unknown, level: Level): Round | null {
@@ -109,12 +122,12 @@ export function validateRound(r: unknown, level: Level): Round | null {
 }
 
 export function saveRound(storage: GameStorage, mode: Mode, value: Omit<SavedRound, 'rules'> & { rules?: CampaignRulesVersion }) {
-  const { round, wave, seed, rules = currentCampaignRules } = value
+  const { round, wave, seed, rules = currentCampaignRules, endlessRules = currentEndlessRules } = value
   const { loadout, flare, ...state } = round
   storage.setSetting('round:' + mode, { version: 2, rules, round: {
     ...state, ...(loadout ? { loadout: [...loadout] } : {}), ...(flare ? { flare: { ...flare } } : {}),
     units: round.units.map((u) => ({ ...u })), enemies: round.enemies.map((e) => ({ ...e })),
-  }, wave, seed } satisfies JsonValue)
+  }, wave, seed, ...(mode === 'endless' ? { endlessRules } : {}) } satisfies JsonValue)
 }
 
 export function clearSavedDefenseRound(storage: GameStorage) {

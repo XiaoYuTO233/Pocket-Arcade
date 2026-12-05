@@ -4,6 +4,7 @@ import { enemyTypes, hatchlingHealth, hopDelay, hopDistance, rootDuration, wardD
 import { campaignLevels, canOpenCampaignLevel, chapters, findCampaignLevel } from '../src/games/lane-defense/campaign'
 import { bossShiftTicks, chooseLoadout, newRound, place, step, tutorial } from '../src/games/lane-defense/engine'
 import type { BattleCue, Round } from '../src/games/lane-defense/engine'
+import type { UnitKind } from '../src/games/lane-defense/balance'
 import { canDeployOn, cellWidth, cellX, defineMap } from '../src/games/lane-defense/maps'
 import { activeFlareLane, canUseFlare, castFlare, flareCooldown, flareCost, flareDuration, upcomingEnemies } from '../src/games/lane-defense/items'
 
@@ -41,7 +42,6 @@ test('each unblocked enemy leaks once, losses stop further processing', () => {
 
 import { levels, mossCamp } from '../src/games/lane-defense/levels'
 import type { Level } from '../src/games/lane-defense/levels'
-import type { UnitKind } from '../src/games/lane-defense/balance'
 
 type Order = [seconds: number, lane: number, col: number, kind: UnitKind]
 function simulate(level: Level, orders: readonly Order[], observe?: (round: Round) => void, loadout?: readonly UnitKind[]) {
@@ -164,22 +164,22 @@ test('invalid snapshots and locked active routes are rejected', () => {
   assert.equal(readRound(storage, 1), null)
 })
 
-test('endless waves are reproducible, rotate lanes, and cap pressure at high rounds', () => {
+test('legacy endless waves are reproducible, rotate lanes, and cap pressure at high rounds', () => {
   for (let seed = 0; seed < 20; seed++) {
     for (const number of [1, 2, 5, 99, 900]) {
-      const wave = endlessLevel(seed, number)
-      assert.deepEqual(endlessLevel(seed, number), wave)
+      const wave = endlessLevel(seed, number, 1)
+      assert.deepEqual(endlessLevel(seed, number, 1), wave)
       assert.ok(wave.spawns.length <= 13)
       assert.equal(new Set(wave.spawns.slice(0, 3).map((e) => e.lane)).size, 3)
       assert.ok(wave.spawns.every((spawn, i) => i === 0 || spawn.tick - wave.spawns[i - 1].tick >= 21))
     }
   }
-  assert.notDeepEqual(endlessLevel(0, 4).spawns, endlessLevel(1, 4).spawns)
+  assert.notDeepEqual(endlessLevel(0, 4, 1).spawns, endlessLevel(1, 4, 1).spawns)
 })
 
 test('endless intermission preserves durability and cooldown, and preparing never advances time', () => {
-  const first = endlessLevel(20, 1)
-  const next = endlessLevel(20, 2)
+  const first = endlessLevel(20, 1, 1)
+  const next = endlessLevel(20, 2, 1)
   const round = place(newRound(first), first, 0, 0, 'lantern', false)
   assert.equal(round.phase, 'ready')
   assert.equal(step(round, first), round)
@@ -192,7 +192,7 @@ test('endless intermission preserves durability and cooldown, and preparing neve
   assert.equal(removed.units.length, 0)
   assert.equal(removed.energy, transitioned.energy)
   const storage = memoryStorage()
-  saveRound(storage, 'endless', { round: transitioned, seed: 20, wave: 2 })
+  saveRound(storage, 'endless', { round: transitioned, seed: 20, wave: 2, endlessRules: 1 })
   assert.deepEqual(readRound(storage, 'endless')?.round, transitioned)
 })
 
@@ -281,21 +281,114 @@ test('existing version 1 campaign and endless saves still resume on their origin
   assert.ok(campaign)
   assert.equal(step(campaign.round, tutorial).enemies[0].x, 4950)
 
-  const endless = endlessLevel(20, 2)
+  const endless = endlessLevel(20, 2, 1)
   assert.deepEqual(endless.spawns.map(({ tick, lane, kind }) => [tick, lane, kind]), [
     [101, 1, 'dash'], [173, 0, 'dash'], [232, 2, 'dash'],
     [292, 1, 'grub'], [357, 0, 'dash'], [422, 2, 'grub'],
   ])
-  storage.setSetting('round:endless', {
-    version: 1, wave: 2, seed: 20,
+  const oldEndless = {
+    wave: 2, seed: 20,
     round: {
       tick: 101, energy: 180, lives: 2, phase: 'playing', cursor: 1, units: [],
       enemies: [{ id: 0, lane: 1, kind: 'dash', x: 4944, hp: 30, biteAt: 101 }],
     },
-  })
-  const savedEndless = readRound(storage, 'endless')
-  assert.ok(savedEndless)
-  assert.equal(step(savedEndless.round, endless).enemies[0].x, 4888)
+  }
+  for (const version of [1, 2]) {
+    storage.setSetting('round:endless', { ...oldEndless, version, rules: 2 })
+    const savedEndless = readRound(storage, 'endless')
+    assert.ok(savedEndless)
+    assert.equal(savedEndless.endlessRules, 1)
+    assert.equal(step(savedEndless.round, endless).enemies[0].x, 4888)
+    saveRound(storage, 'endless', savedEndless)
+    assert.deepEqual(readRound(storage, 'endless'), savedEndless)
+  }
+})
+
+test('expanded endless introduces each new map and threat with deterministic pressure limits', () => {
+  const introductions = new Map([[2, 'dash'], [3, 'tank'], [4, 'acid'], [6, 'hopper'], [8, 'brood']])
+  for (let seed = 0; seed < 20; seed++) {
+    const met = new Set(['grub'])
+    for (const number of [1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 99, 900]) {
+      const level = endlessLevel(seed, number)
+      const lanes = number >= 8 ? 5 : number >= 4 ? 4 : 3
+      assert.equal(level.map.lanes.length, lanes)
+      assert.equal(level.map.columns, lanes + 5)
+      assert.deepEqual(endlessLevel(seed, number), level)
+      assert.equal(new Set(level.spawns.slice(0, lanes).map((spawn) => spawn.lane)).size, lanes)
+      assert.ok(level.spawns.length <= 18)
+      const special = level.spawns.filter(({ kind }) => kind !== 'grub')
+      assert.ok(special.length <= 4)
+      assert.ok(new Set([...special.map(({ lane }) => lane), ...(level.windLanes ?? [])]).size <= 2)
+      assert.ok(level.spawns.every((spawn, i) => i === 0 || spawn.tick - level.spawns[i - 1].tick >= 38))
+      const newKind = introductions.get(number)
+      if (newKind) {
+        assert.ok(special.some(({ kind }) => kind === newKind))
+        met.add(newKind)
+      }
+      assert.ok(level.spawns.every(({ kind }) => met.has(kind)))
+    }
+  }
+  assert.notDeepEqual(endlessLevel(0, 10).spawns, endlessLevel(1, 10).spawns)
+})
+
+test('crossing to the bridge refunds flooded cells while preserving the loadout and live ward timers', () => {
+  const bridge = endlessLevel(20, 4)
+  const camp = endlessLevel(20, 3)
+  const draft = chooseLoadout(newRound(camp), camp, ['sentry', 'shield', 'moth'])
+  const covered = place(draft, camp, 0, 2, 'shield', false)
+  const placed = place(covered, camp, 1, 3, 'sentry', false)
+  const previous: Round = { ...placed, phase: 'won', tick: 500, energy: 60, lives: 2,
+    flare: { lane: 0, until: 540, readyAt: 660 },
+    units: [{ ...placed.units[0], hp: 83, actionAt: 521, ward: { hp: 5, until: 535 } }, placed.units[1]],
+  }
+  const next = nextEndlessRound(previous, bridge)
+  assert.equal(next.energy, 155)
+  assert.equal(next.lives, 2)
+  assert.deepEqual(next.loadout, draft.loadout)
+  assert.deepEqual(next.units, [{ ...previous.units[0], actionAt: 21, ward: { hp: 5, until: 35 } }])
+  assert.equal(previous.units[0].ward?.until, 535)
+  assert.equal(next.flare, undefined)
+  assert.equal(nextEndlessRound({ ...previous, energy: 290 }, bridge).energy, 300)
+  const storage = memoryStorage()
+  saveRound(storage, 'endless', { round: next, seed: 20, wave: 4 })
+  assert.equal(readRound(storage, 'endless')?.endlessRules, 2)
+  assert.deepEqual(readRound(storage, 'endless')?.round, next)
+})
+
+test('economy and splash lineups clear ten expanded endless waves without leaking', () => {
+  const lineups: readonly (readonly [UnitKind, UnitKind, UnitKind, ...UnitKind[]])[] = [
+    ['sentry', 'bee', 'shield', 'lantern', 'frost'],
+    ['resin', 'sentry', 'moth', 'shield', 'root'],
+  ]
+  for (const loadout of lineups) {
+    const [lead, reinforcement, support] = loadout
+    const seed = 19
+    let round = chooseLoadout(newRound(endlessLevel(seed, 1)), endlessLevel(seed, 1), loadout)
+    for (let wave = 1; wave <= 10; wave++) {
+      const level = endlessLevel(seed, wave)
+      if (wave > 1) round = nextEndlessRound(round, level)
+      const slots = level.map.lanes.map((_, lane) => [6, 5, 4, 3, 2, 1]
+        .filter((col) => canDeployOn(level.map, lane, col)))
+      if (loadout.includes('lantern')) round = place(round, level, 0, 0, 'lantern', false)
+      for (let frame = 0; frame < 2600 && (round.phase === 'ready' || round.phase === 'playing'); frame++) {
+        if (round.tick % 20 === 0) {
+          for (const [lane, [front, middle, back, rear]] of slots.entries()) {
+            if (!round.units.some((unit) => unit.lane === lane && (unit.kind === lead || unit.kind === reinforcement))) {
+              round = place(round, level, lane, front, lead, false)
+            }
+            if (round.tick >= 160) round = place(round, level, lane, middle, reinforcement, false)
+            if (round.tick >= 300) {
+              round = place(round, level, lane, back, reinforcement, false)
+              round = place(round, level, lane, rear, support, false)
+            }
+          }
+        }
+        round = step(round.phase === 'ready' ? { ...round, phase: 'playing' } : round, level)
+      }
+      assert.equal(round.phase, 'won', `${lead}, wave ${wave}`)
+      assert.equal(round.lives, 3, `${lead}, wave ${wave}`)
+    }
+  }
 })
 
 test('Moss Camp supports different openings while requiring more than an opening deployment', () => {

@@ -13,8 +13,9 @@ import { CampaignMenu } from './lane-defense/CampaignMenu'
 import { chooseLoadout, newRound, place, step, tickMs, ticksPerSecond, windLaneForWave } from './lane-defense/engine'
 import { tutorial } from './lane-defense/levels'
 import { LoadoutPicker } from './lane-defense/LoadoutPicker'
-import { endlessLevel, nextEndlessRound, removeEndlessUnit } from './lane-defense/endless'
+import { currentEndlessRules, endlessLevel, nextEndlessRound, removeEndlessUnit } from './lane-defense/endless'
 import { activeFlareLane, canUseFlare, castFlare, flareCost, upcomingEnemies } from './lane-defense/items'
+import { canDeployOn } from './lane-defense/maps'
 import { getActiveMode, readRound, saveRound } from './lane-defense/storage'
 import type { Mode } from './lane-defense/storage'
 import './lane-defense/lane-defense.css'
@@ -77,7 +78,7 @@ function DefenseRound({ mode, storage, playSound, registerActiveRoundReset, onBa
   const [saved] = useState(() => readRound(storage, mode))
   const [seed, setSeed] = useState(() => saved?.seed ?? (Math.random() * 0x100000000) >>> 0)
   const [wave, setWave] = useState(saved?.wave ?? 1)
-  const [level, setLevel] = useState(() => mode === 'endless' ? endlessLevel(seed, wave)
+  const [level, setLevel] = useState(() => mode === 'endless' ? endlessLevel(seed, wave, saved?.endlessRules)
     : findCampaignLevel(mode, saved?.rules) ?? tutorial)
   const [initial] = useState(() => {
     if (!saved) return newRound(level)
@@ -86,7 +87,8 @@ function DefenseRound({ mode, storage, playSound, registerActiveRoundReset, onBa
       ? { ...round, loadout: defaultLoadout(level) } : round
   })
   const current = useRef(initial)
-  const session = useRef({ seed, wave, rules: saved?.rules ?? currentCampaignRules })
+  const session = useRef({ seed, wave, rules: saved?.rules ?? currentCampaignRules,
+    endlessRules: saved?.endlessRules ?? currentEndlessRules })
   const canSave = useRef(Boolean(saved))
   const stopped = useRef(false)
   const [round, setRound] = useState(initial)
@@ -181,7 +183,7 @@ function DefenseRound({ mode, storage, playSound, registerActiveRoundReset, onBa
     if (mode === 'endless') {
       const nextSeed = (Math.random() * 0x100000000) >>> 0
       const nextLevel = endlessLevel(nextSeed, 1)
-      session.current = { seed: nextSeed, wave: 1, rules: currentCampaignRules }
+      session.current = { seed: nextSeed, wave: 1, rules: currentCampaignRules, endlessRules: currentEndlessRules }
       setSeed(nextSeed); setWave(1); setLevel(nextLevel); update(newRound(nextLevel))
     } else {
       const nextLevel = findCampaignLevel(mode) ?? tutorial
@@ -189,13 +191,16 @@ function DefenseRound({ mode, storage, playSound, registerActiveRoundReset, onBa
       setLevel(nextLevel); update(newRound(nextLevel))
     }
   }
+  const followingLevel = mode === 'endless' && round.phase === 'won'
+    ? endlessLevel(seed, wave + 1, session.current.endlessRules) : undefined
+  const moving = followingLevel && followingLevel.map !== level.map
   function continueWave() {
-    const nextLevel = endlessLevel(seed, wave + 1)
-    const next = nextEndlessRound(current.current, nextLevel)
+    if (!followingLevel) return
+    const next = nextEndlessRound(current.current, followingLevel)
     if (next === current.current) return
     cues.current = []
     session.current = { ...session.current, wave: wave + 1 }
-    setRemoving(false); setWave(wave + 1); setLevel(nextLevel); update(next)
+    setRemoving(false); setTargetingFlare(false); setWave(wave + 1); setLevel(followingLevel); update(next)
   }
 
   const story = campaignLevels.some(({ id }) => id === level.id)
@@ -251,7 +256,7 @@ function DefenseRound({ mode, storage, playSound, registerActiveRoundReset, onBa
       : shiftingBoss && bossWarning !== undefined ? `首领蓄力 · ${Math.ceil((shiftingBoss.shiftAt - round.tick) / ticksPerSecond)} 秒后转向第 ${bossWarning + 1} 路`
         : litLane !== undefined ? `第 ${litLane + 1} 路已照亮 · ${Math.ceil(((round.flare?.until ?? 0) - round.tick) / ticksPerSecond)} 秒`
       : round.phase === 'ready' ? level.hint
-        : windPreview !== undefined ? `下一波顺风 · 第 ${windPreview + 1} 路`
+        : windPreview !== undefined ? `顺风预警 · 第 ${windPreview + 1} 路`
           : windLane !== undefined ? `顺风 · 第 ${windLane + 1} 路敌人提速` : units[selected].detail
 
   return <div className="firefly-round">
@@ -285,6 +290,8 @@ function DefenseRound({ mode, storage, playSound, registerActiveRoundReset, onBa
         {(paused || finished) && <div className="firefly-overlay">
           <div className="firefly-result">
             <strong role="status">{paused ? '已暂停' : outcome}</strong>
+            {moving && <small>{followingLevel.name}{round.units.some(({ lane, col }) =>
+              !canDeployOn(followingLevel.map, lane, col)) ? ' · 禁放格友军将返还光能' : ''}</small>}
             <div className="firefly-result-actions">
               {paused && <button type="button" onClick={togglePause}>继续游戏</button>}
               {mode === 'endless' && round.phase === 'won' && <button type="button" onClick={continueWave}>准备下一波</button>}

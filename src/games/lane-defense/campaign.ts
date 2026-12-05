@@ -146,7 +146,7 @@ const waveReplacements: Partial<Record<number, readonly Replacement[]>> = {
   17: [[65, 0, 'acid'], [108, 4, 'brood'], [145, 2, 'hopper']],
   18: [[62, 0, 'acid'], [106, 4, 'brood'], [113, 0, 'hopper']],
 }
-const expandedRoster: readonly UnitKind[] = [...full, 'resin', 'bee', 'root', 'moth']
+export const expandedRoster: readonly UnitKind[] = [...full, 'resin', 'bee', 'root', 'moth']
 const introductions: Partial<Record<number, string>> = {
   11: '积水格禁放。树脂炮可以同时击中同路聚在一起的敌人。',
   12: '蚀苔虫擅长啃穿苔盾。优先击退它，再用破甲蜂对付重甲。',
@@ -191,7 +191,7 @@ export function defaultLoadout(level: Level): UnitKind[] {
 }
 
 export function usesLoadout(level: Level): boolean {
-  return campaignLevels.findIndex(({ id }) => id === level.id) >= 3
+  return level.available.length > maxLoadoutSize || campaignLevels.findIndex(({ id }) => id === level.id) >= 3
 }
 
 export function isValidLoadout(level: Level, loadout: readonly UnitKind[]): boolean {
