@@ -1,0 +1,45 @@
+name: Pocket Arcade CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pocket-arcade-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Checks and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Validate Sudoku puzzles
+        run: npm run verify:sudoku
+      - name: Test Sliding Puzzle
+        run: npm run verify:sliding
+      - name: Test Match 3
+        run: npm run verify:match3
+      - name: Test Volcano Runner
+        run: npm run verify:runner
+      - name: Test Firefly Watch
+        run: npm run verify:lane-defense
+      - name: Type-check and build
+        run: npm run build
