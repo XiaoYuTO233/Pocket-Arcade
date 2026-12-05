@@ -27,12 +27,12 @@ export function newRound(level: Level = tutorial): Round {
   return { tick: 0, energy: level.startingEnergy, lives: 3, phase: 'ready', cursor: 0, units: [], enemies: [] }
 }
 
-export function place(round: Round, level: Level, lane: number, col: number, kind: UnitKind = 'sentry'): Round {
+export function place(round: Round, level: Level, lane: number, col: number, kind: UnitKind = 'sentry', autoStart = true): Round {
   if (round.phase !== 'ready' && round.phase !== 'playing') return round
   if (!Number.isInteger(lane) || lane < 0 || lane >= level.lanes ||
       !Number.isInteger(col) || col < 0 || col >= columns || !level.available.includes(kind) ||
       round.energy < units[kind].cost || round.units.some((unit) => unit.lane === lane && unit.col === col)) return round
-  return { ...round, phase: 'playing', energy: round.energy - units[kind].cost,
+  return { ...round, phase: autoStart ? 'playing' : round.phase, energy: round.energy - units[kind].cost,
     units: [...round.units, { lane, col, kind, hp: units[kind].hp,
       actionAt: round.tick + (kind === 'lantern' ? lanternInterval : 0) }] }
 }

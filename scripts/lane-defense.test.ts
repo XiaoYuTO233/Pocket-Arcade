@@ -103,3 +103,87 @@ test('lantern pays only after five seconds and returns its cost after 30 seconds
   }
   assert.equal(economy.energy, baseline.energy)
 })
+
+import { endlessLevel, nextEndlessRound, removeEndlessUnit } from '../src/games/lane-defense/endless'
+import { clearSavedDefenseRound, getActiveMode, readRound, saveRound } from '../src/games/lane-defense/storage'
+import type { GameStorage, JsonValue } from '../src/services/storage'
+
+function memoryStorage(): GameStorage {
+  const values = new Map<string, JsonValue>()
+  let completed: number[] = []
+  let best = 0
+  return {
+    getSetting: (key, fallback) => (values.has(key) ? structuredClone(values.get(key)) : fallback) as typeof fallback,
+    setSetting: (key, value) => { values.set(key, structuredClone(value)) },
+    getCompletedLevels: () => completed,
+    completeLevel: (level) => { completed = [...new Set([...completed, level])]; return completed },
+    getHighScore: () => best,
+    saveHighScore: (score) => best = Math.max(best, score),
+  }
+}
+
+test('save and reload reproduce an in-progress round exactly; restart preserves other saves and records', () => {
+  const storage = memoryStorage()
+  storage.completeLevel(1)
+  storage.setSetting('active-mode', 2)
+  storage.setSetting('perfect:1', true)
+  const level = levels[1]
+  let round = place(place(newRound(level), level, 0, 1), level, 1, 2)
+  for (let i = 0; i < 220; i++) round = step(round, level)
+  saveRound(storage, 1, {round: newRound(), wave: 1, seed: 5})
+  saveRound(storage, 2, {round, wave: 1, seed: 2})
+  const restored = readRound(storage, 2)
+  assert.equal(getActiveMode(storage), 2)
+  assert.ok(restored)
+  assert.deepEqual(restored.round, round)
+  let resumed = restored.round
+  for (let i = 0; i < 1300; i++) { round = step(round, level); resumed = step(resumed, level) }
+  assert.deepEqual(resumed, round)
+  clearSavedDefenseRound(storage)
+  assert.equal(readRound(storage, 2), null)
+  assert.ok(readRound(storage, 1))
+  assert.deepEqual(storage.getCompletedLevels(), [1])
+  assert.equal(storage.getSetting('perfect:1', false), true)
+})
+
+test('invalid snapshots and locked active routes are rejected', () => {
+  const storage = memoryStorage()
+  storage.setSetting('active-mode', 'endless')
+  assert.equal(getActiveMode(storage), null)
+  const round = place(newRound(), tutorial, 0, 0)
+  round.units.push(round.units[0])
+  saveRound(storage, 1, {round, wave: 1, seed: 1})
+  assert.equal(readRound(storage, 1), null)
+})
+
+test('endless waves are reproducible, rotate lanes, and cap pressure at high rounds', () => {
+  for (let seed = 0; seed < 20; seed++) {
+    for (const number of [1, 2, 5, 99, 900]) {
+      const wave = endlessLevel(seed, number)
+      assert.deepEqual(endlessLevel(seed, number), wave)
+      assert.ok(wave.spawns.length <= 13)
+      assert.equal(new Set(wave.spawns.slice(0, 3).map((e) => e.lane)).size, 3)
+      assert.ok(wave.spawns.every((spawn, i) => i === 0 || spawn.tick - wave.spawns[i - 1].tick >= 21))
+    }
+  }
+  assert.notDeepEqual(endlessLevel(0, 4).spawns, endlessLevel(1, 4).spawns)
+})
+
+test('endless intermission preserves durability and cooldown, and preparing never advances time', () => {
+  const first = endlessLevel(20, 1)
+  const next = endlessLevel(20, 2)
+  const round = place(newRound(first), first, 0, 0, 'lantern', false)
+  assert.equal(round.phase, 'ready')
+  assert.equal(step(round, first), round)
+  const finished = { ...round, tick: 80, lives: 2, phase: 'won' as const }
+  const transitioned = nextEndlessRound(finished, next)
+  assert.equal(transitioned.phase, 'ready')
+  assert.equal(transitioned.lives, 2)
+  assert.equal(transitioned.units[0].actionAt, 20)
+  const removed = removeEndlessUnit(transitioned, 0, 0)
+  assert.equal(removed.units.length, 0)
+  assert.equal(removed.energy, transitioned.energy)
+  const storage = memoryStorage()
+  saveRound(storage, 'endless', { round: transitioned, seed: 20, wave: 2 })
+  assert.deepEqual(readRound(storage, 'endless')?.round, transitioned)
+})
