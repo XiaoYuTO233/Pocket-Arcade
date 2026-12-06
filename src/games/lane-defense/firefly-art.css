@@ -1,0 +1,373 @@
+:is([data-map="moss-camp"], [data-scenic="moss-camp"]) {
+  --firefly-scene: url('../../assets/firefly-watch/moss-camp.webp');
+}
+
+:is([data-map="mist-bridge"], [data-scenic="mist-bridge"]) {
+  --firefly-scene: url('../../assets/firefly-watch/mist-bridge.webp');
+}
+
+:is([data-map="wind-crown"], [data-scenic="wind-crown"]) {
+  --firefly-scene: url('../../assets/firefly-watch/wind-crown.webp');
+}
+
+.firefly-board:is([data-map="moss-camp"], [data-map="mist-bridge"], [data-map="wind-crown"]) {
+  isolation: isolate;
+  padding: clamp(.5rem, 2vw, 1.2rem) clamp(.45rem, 4%, 3rem) .45rem;
+  border: 1px solid #627c60;
+  border-radius: .75rem;
+  background: #1f3540 var(--firefly-scene) center / 100% 100% no-repeat;
+}
+
+.firefly-board[data-map="wind-crown"] {
+  padding: .15rem .25rem;
+}
+
+.firefly-board:is([data-map="moss-camp"], [data-map="mist-bridge"], [data-map="wind-crown"]) .firefly-cells button {
+  border-color: #c5db9b38;
+  background: linear-gradient(#87be6d1a, #0f282382);
+  color: #d7e5c6;
+}
+
+.firefly-board:is([data-map="moss-camp"], [data-map="mist-bridge"], [data-map="wind-crown"]) .firefly-cells button[data-occupied="true"] {
+  border-color: #ecc67885;
+  background: radial-gradient(ellipse at 50% 90%, #b898453f, #152b2660 72%);
+}
+
+.firefly-board:is([data-map="moss-camp"], [data-map="mist-bridge"], [data-map="wind-crown"]) .firefly-lane-number {
+  color: #e9efce;
+  text-shadow: 0 1px 3px #101c23;
+}
+
+.firefly-board[data-map="mist-bridge"] .firefly-cells button[data-deployable="false"] {
+  border-style: dashed;
+  border-color: #9ddaffac;
+  background: repeating-linear-gradient(168deg, #41788b81 0 5px, #203849bd 5px 10px);
+  color: #e0f2f8;
+}
+
+.firefly-levels button[data-scenic] {
+  background: linear-gradient(90deg, #132422f5, #13242270), var(--firefly-scene) center 48% / cover;
+  border-color: #8ba36e;
+  color: #fff0bb;
+}
+
+.firefly-levels button[data-scenic] span {
+  color: #e4efcc;
+}
+
+.firefly-card-art {
+  width: clamp(1.4rem, 4vw, 2rem);
+  height: clamp(1.4rem, 4vw, 2rem);
+  object-fit: contain;
+  flex: none;
+  pointer-events: none;
+}
+
+.firefly-card-copy {
+  display: flex;
+  align-items: baseline;
+  gap: .3rem;
+}
+
+.firefly-unit,
+.firefly-enemy img,
+.firefly-fall img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center 80%;
+  pointer-events: none;
+}
+
+.firefly-unit {
+  position: absolute;
+  inset: 0;
+  max-height: 100%;
+  transform-origin: center 90%;
+  animation: firefly-idle 2.6s ease-in-out infinite;
+}
+
+.firefly-unit[data-unit="shield"] {
+  animation: none;
+}
+
+.firefly-unit[data-charging="true"] {
+  filter: brightness(1.26) drop-shadow(0 0 .22rem #ffd065);
+  transform: scaleY(.94) translateX(-3%);
+  animation: none;
+}
+
+.firefly-unit[data-ward="true"] {
+  border: 1px solid #a0ffff;
+  border-radius: 48%;
+  box-shadow: inset 0 0 .38rem #8bdaf1;
+}
+
+.firefly-flare {
+  display: inline-flex;
+  align-items: center;
+  gap: .16rem;
+}
+
+.firefly-flare img {
+  width: 1.2rem;
+  height: 1.2rem;
+  object-fit: contain;
+}
+
+.firefly-flare small {
+  font-variant-numeric: tabular-nums;
+}
+
+.firefly-durability {
+  z-index: 1;
+  padding-inline: .14rem;
+  border-radius: .2rem;
+  background: #152322de;
+  color: #eff8dd;
+  line-height: 1.1;
+}
+
+.firefly-enemy,
+.firefly-fall {
+  position: absolute;
+  inset-block: 0;
+  z-index: 1;
+  width: clamp(2rem, 8vw, 5rem);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.firefly-enemy {
+  transition: left 50ms linear;
+}
+
+.firefly-enemy[data-enemy="boss"] {
+  width: clamp(4.2rem, 13vw, 8rem);
+  filter: drop-shadow(0 0 .22rem #ba78ce);
+}
+
+.firefly-enemy[data-enemy="boss"] .firefly-enemy-hp > span {
+  background: #ef9bff;
+}
+
+.firefly-enemy[data-boss-charge="true"] img {
+  animation: none;
+  filter: brightness(1.2) drop-shadow(0 0 .4rem #ef8dff);
+}
+
+.firefly-lane[data-wind] .firefly-cells {
+  border-radius: .45rem;
+  box-shadow: inset 0 0 .65rem #8ceaff60;
+}
+
+.firefly-lane[data-wind="forecast"] .firefly-cells {
+  outline: 1px dashed #bde9ff;
+  outline-offset: -1px;
+}
+
+.firefly-lane[data-boss-warning="true"] .firefly-cells {
+  outline: 2px dashed #ffb8ee;
+  outline-offset: -2px;
+}
+
+.firefly-lane[data-lit="true"] .firefly-cells {
+  border-radius: .45rem;
+  background: linear-gradient(90deg, #dfa83b12, #ffd87756);
+  box-shadow: inset 0 0 .65rem #ffec9b99;
+}
+
+.firefly-board[data-targeting-flare="true"] .firefly-cells {
+  outline: 1px dashed #ffdb84;
+  outline-offset: -1px;
+}
+
+.firefly-board[data-targeting-flare="true"] .firefly-cells:is(:hover, :focus-within) {
+  outline: 2px solid #ffebaa;
+  outline-offset: -2px;
+  background-color: #ffda7640;
+}
+
+.firefly-enemy[data-hatchling="true"] {
+  width: clamp(1.35rem, 5vw, 3rem);
+}
+
+.firefly-enemy img {
+  transform-origin: center 87%;
+}
+
+.firefly-enemy[data-motion="walk"] img {
+  animation: firefly-walk .48s ease-in-out infinite;
+}
+
+.firefly-enemy[data-motion="walk"][data-enemy="dash"] img {
+  animation-duration: .25s;
+}
+
+.firefly-enemy[data-motion="windup"] img {
+  transform: translateX(5%) scale(.96, .86);
+  filter: brightness(1.3) drop-shadow(0 0 .2rem #ffd3a4);
+}
+
+.firefly-enemy[data-motion="attack"] img {
+  transform: translateX(-4%);
+}
+
+.firefly-enemy[data-motion="jump-windup"] img {
+  transform: translateX(7%) scaleY(.72);
+  filter: brightness(1.26) drop-shadow(0 0 .22rem #ffa772);
+}
+
+.firefly-enemy[data-motion="rooted"] img {
+  filter: drop-shadow(0 0 .3rem #adf482);
+}
+
+.firefly-enemy[data-slowed="true"] {
+  filter: drop-shadow(0 0 .28rem #73ddff);
+}
+
+.firefly-enemy-hp {
+  position: absolute;
+  bottom: 5%;
+  left: 23%;
+  right: 23%;
+  height: .19rem;
+  border-radius: .2rem;
+  background: #1c1724e8;
+}
+
+.firefly-enemy-hp > span {
+  display: block;
+  height: 100%;
+  max-width: 100%;
+  border-radius: inherit;
+  background: #ff8a76;
+}
+
+.firefly-cue {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.firefly-trail,
+.firefly-impact,
+.firefly-payout {
+  position: absolute;
+  top: 49%;
+}
+
+.firefly-trail {
+  height: .18rem;
+  transform-origin: left center;
+  border-radius: .2rem;
+  background: linear-gradient(90deg, #f5b34e80, #fff7b5);
+  box-shadow: 0 0 .45rem #ffe88c;
+  animation: firefly-shot .32s ease-out both;
+}
+
+.firefly-impact {
+  width: .8rem;
+  height: .8rem;
+  transform: translate(-50%, -50%);
+  border: .12rem solid #fff1a4;
+  border-radius: 50%;
+  box-shadow: 0 0 .5rem #ffc15d;
+  animation: firefly-hit .35s ease-out both;
+}
+
+.firefly-impact[data-bite] {
+  border-color: #ff9a7a;
+  box-shadow: 0 0 .5rem #ff785e;
+}
+
+.firefly-trail[data-weapon="resin"] {
+  height: .26rem;
+  background: linear-gradient(90deg, #c87f3d80, #ffb75d);
+}
+
+.firefly-impact[data-weapon="resin"] {
+  width: 1.7rem;
+  height: 1.15rem;
+  border-color: #ffb75d;
+}
+
+.firefly-trail[data-weapon="bee"] {
+  background: linear-gradient(90deg, #ffd48080, #fffef0);
+}
+
+.firefly-impact[data-effect="root"] {
+  border-color: #b1f88a;
+  box-shadow: 0 0 .5rem #82d652;
+}
+
+.firefly-impact[data-effect="ward"] {
+  border-color: #a2e8ff;
+  box-shadow: 0 0 .5rem #72cfeb;
+}
+
+.firefly-payout {
+  color: #fff0aa;
+  font-size: .82rem;
+  font-weight: 850;
+  text-shadow: 0 1px .3rem #1a190c;
+  animation: firefly-payout .56s ease-out both;
+}
+
+.firefly-fall {
+  animation: firefly-fall .48s ease-in both;
+}
+
+.firefly-board[data-paused="true"] * {
+  animation-play-state: paused;
+}
+
+@keyframes firefly-idle {
+  50% { transform: scale(.98, 1.03); }
+}
+
+@keyframes firefly-walk {
+  50% { transform: translateY(-4%) rotate(-3deg); }
+}
+
+@keyframes firefly-shot {
+  from { opacity: .95; transform: scaleX(.08); }
+  45% { opacity: 1; transform: scaleX(1); }
+  to { opacity: 0; transform: scaleX(1); }
+}
+
+@keyframes firefly-hit {
+  from { opacity: 1; transform: translate(-50%, -50%) scale(.45); }
+  to { opacity: 0; transform: translate(-50%, -50%) scale(1.6); }
+}
+
+@keyframes firefly-payout {
+  from { opacity: 1; transform: translate(-50%, 0); }
+  to { opacity: 0; transform: translate(-50%, -130%); }
+}
+
+@keyframes firefly-fall {
+  from { opacity: .85; transform: translateX(-50%); }
+  to { opacity: 0; transform: translate(-45%, 12%) rotate(14deg) scale(.75); }
+}
+
+@media (max-height: 390px) {
+  .firefly-card-copy {
+    flex-direction: column;
+    align-items: start;
+    gap: 0;
+    line-height: 1.1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .firefly-unit,
+  .firefly-enemy img {
+    animation: none;
+  }
+  .firefly-enemy {
+    transition: none;
+  }
+}

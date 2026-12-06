@@ -1,10 +1,10 @@
 # 口袋街机 Pocket Arcade
 
-基于 React、Vite、TypeScript、Tailwind CSS 与 Capacitor 的离线 Android 小游戏合集。包含大厅、全局主题和音效设置、统一导航，以及可玩的 2048 无限撤销版、数独闯关、俄罗斯方块、贪吃蛇、数字华容道、开心消消乐和火山小跑龙。
+基于 React、Vite、TypeScript、Tailwind CSS 与 Capacitor 的离线 Android 小游戏合集。包含大厅、全局主题和音效设置、统一导航，以及可玩的 2048 无限撤销版、数独闯关、俄罗斯方块、贪吃蛇、数字华容道、开心消消乐、火山小跑龙和萤火守夜。
 
 游戏安装包、项目结构和新游戏接入示例均可在仓库中查看。 [正式 APK](pocket-arcade-release.apk) · [调试 APK](pocket-arcade-debug.apk) · [SHA-256 校验值](SHA256SUMS) · [开发者指引](docs/DEVELOPER_GUIDE.md)
 
-当前正式版本为 **0.4.2**（Android `versionCode` 为 `6`）；仓库中的调试 APK 仍为 0.4.1。正式包包含从原签名到个人签名的签名历史，可用于兼容的旧版覆盖更新并保留存档。日常安装推荐正式 APK。
+正式与调试 APK 的版本均为 **0.5.0**（Android `versionCode` 为 `7`）。正式包延续原签名与轮换后签名的签名历史，可用于覆盖已安装的兼容版本并保留存档。日常安装使用正式 APK。
 
 ## 2048 无限撤销版
 
@@ -60,6 +60,18 @@
 
 运行 `npm run verify:runner` 校验固定步长物理、障碍可通过性、存档和倒计时生命周期。
 
+## 萤火守夜
+
+原创离线分路塔防。横屏战役分为苔灯营地、雾溪木桥、风啸树冠三章，共十二关。先布阵再开战，后期先选最多五种已解锁友军。雾溪积水禁止部署，树冠顺风让敌人提速，终关首领会预警后换路。选关页的「教学与无尽」保留原有六关，通关后解锁无尽守夜。
+
+从雾溪木桥开始逐步解锁树脂炮、破甲蜂、根须索和织露蛾，用群伤、重甲克制、陷阱和护盾应对蚀苔虫、跳枝虫和抱卵虫。花 15 光能使用照明弹，可在 14 秒内让指定路线的来袭预警提前 2 秒。选关、配队和战斗均在横屏一屏内操作。
+
+新开无尽可从八种友军中选最多五种，使用照明弹，并在第 4、8 波依次进入雾溪木桥、风啸树冠。换地图时保留营地和可继续部署的友军，积水格上的友军退回部署光能。旧无尽续局和后续波次沿用原地图及出怪规则，最高波次记录继续保留。
+
+返回大厅、刷新或切到后台后会保存本局，进行中的盘面以暂停状态恢复。更新前的战斗沿用原出怪表，重新开局即可体验新阵容和敌人。顶部重开仅清除当前所选关卡或无尽局，不影响其他关卡或长期记录。所有资源随应用打包。运行 `npm run verify:lane-defense` 验证关卡可通、数值试算、续局和无尽波次。
+
+[萤火守夜开发文档](docs/games/lane-defense.md)
+
 ## 本地开发
 
 使用 Node.js 20.19+ 或 22.12+。
@@ -81,7 +93,7 @@ npm ci
 npm run android:apk
 ```
 
-调试 APK 生成于 `android/app/build/outputs/apk/debug/app-debug.apk`。首次构建需要下载 npm 和 Gradle 依赖，应用运行时使用 APK 内的资源。Android 工程锁定竖屏；系统返回键在游戏页返回大厅。
+调试 APK 生成于 `android/app/build/outputs/apk/debug/app-debug.apk`。首次构建需要下载 npm 和 Gradle 依赖，应用运行时使用 APK 内的资源。应用默认竖屏，进入萤火守夜切换横屏。系统返回键在游戏页返回大厅。
 
 调试包使用旧签名：通过环境变量提供 `POCKET_ARCADE_KEYSTORE`（PKCS#12 文件路径）、`POCKET_ARCADE_STORE_PASSWORD`、`POCKET_ARCADE_KEY_ALIAS` 和 `POCKET_ARCADE_KEY_PASSWORD`。未提供时使用本机默认调试签名。正式包另外需要 `POCKET_ARCADE_RELEASE_KEYSTORE`、`POCKET_ARCADE_RELEASE_STORE_PASSWORD`、`POCKET_ARCADE_RELEASE_KEY_ALIAS` 和 `POCKET_ARCADE_RELEASE_KEY_PASSWORD`；运行 `npm run android:release` 会用新旧密钥和 `signing/lineage.bin` 签名并验证 `android/app/build/outputs/apk/release/app-release.apk`。需要配置 `ANDROID_HOME` 或 `APKSIGNER`。旧设备会按 Android 的签名轮换兼容机制验证旧签名；迁移到新签名的设备可能无法再覆盖安装仅使用旧签名的调试包。密钥和密码不要提交到仓库。
 

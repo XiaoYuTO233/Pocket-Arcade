@@ -1,0 +1,20 @@
+import sentry from '../../assets/firefly-watch/sentry.webp'
+import shield from '../../assets/firefly-watch/shield.webp'
+import frost from '../../assets/firefly-watch/frost.webp'
+import lantern from '../../assets/firefly-watch/lantern.webp'
+import grub from '../../assets/firefly-watch/grub.webp'
+import dash from '../../assets/firefly-watch/dash.webp'
+import tank from '../../assets/firefly-watch/tank.webp'
+import boss from '../../assets/firefly-watch/elder-borer.webp'
+import resin from '../../assets/firefly-watch/resin.webp'
+import bee from '../../assets/firefly-watch/bee.webp'
+import root from '../../assets/firefly-watch/root.webp'
+import moth from '../../assets/firefly-watch/moth.webp'
+import acid from '../../assets/firefly-watch/acid.webp'
+import hopper from '../../assets/firefly-watch/hopper.webp'
+import brood from '../../assets/firefly-watch/brood.webp'
+export { default as flareArt } from '../../assets/firefly-watch/flare.webp'
+import type { EnemyKind, UnitKind } from './balance'
+
+export const unitArt: Record<UnitKind, string> = { sentry, shield, frost, lantern, resin, bee, root, moth }
+export const enemyArt: Record<EnemyKind, string> = { grub, dash, tank, acid, hopper, brood, boss }
