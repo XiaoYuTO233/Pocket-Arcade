@@ -15,6 +15,7 @@ export interface OceanFrame {
   surferX: number
   lean: number
   jump: number
+  hit: boolean
   reducedMotion: boolean
   objects: readonly OceanVisual[]
 }
@@ -157,6 +158,13 @@ export function createOceanRenderer(canvas: HTMLCanvasElement) {
       ctx.save()
       ctx.translate(surfer.x, surfer.y)
       paintWake(ctx, surferSize, frame.time, frame.lean, frame.reducedMotion)
+      if (frame.hit) {
+        ctx.beginPath()
+        ctx.ellipse(0, 0, surferSize * .31, surferSize * .11, 0, 0, Math.PI * 2)
+        ctx.strokeStyle = '#ffe295'
+        ctx.lineWidth = 2
+        ctx.stroke()
+      }
       paintSurfer(ctx, surferSize, frame.lean, frame.time, frame.jump)
       ctx.restore()
     },

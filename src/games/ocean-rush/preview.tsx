@@ -2,27 +2,25 @@ import '@fontsource-variable/space-grotesk'
 import '@fontsource-variable/noto-sans-sc'
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Compass, Maximize2, Pause, Play, RotateCw, Waves } from 'lucide-react'
+import { ArrowUp, Compass, Maximize2, Pause, Play, RotateCw, Waves, Zap } from 'lucide-react'
+import { fixedStep, oceanHitboxes } from './config'
+import { bindOceanInput, createOceanLoop } from './controller'
+import { newOceanRound, oceanObstacleX, oceanScore } from './engine'
+import type { OceanObstacle, OceanRound } from './engine'
 import { topSpeed, warningDistance } from './projection'
 import { createOceanRenderer } from './renderer'
 import type { OceanVisual } from './renderer'
 import './preview.css'
 
-const displaySpeed = 14
-const sceneLength = 100
-const sampleObjects: readonly OceanVisual[] = [
-  { kind: 'reef', x: -10, depth: 21 },
-  { kind: 'buoy', x: 6.3, depth: 16 },
-  { kind: 'driftwood', x: 9.4, depth: 33 },
-  { kind: 'rocks', x: -7.5, depth: 40 },
-  { kind: 'current', x: 10, depth: 57 },
-  { kind: 'coin', x: -2.7, depth: 11 },
-  { kind: 'coin', x: -2.25, depth: 15 },
-  { kind: 'coin', x: -1.5, depth: 19 },
-  { kind: 'boost', x: 3, depth: 30 },
-  { kind: 'shield', x: -7, depth: 52 },
-  { kind: 'magnet', x: 6, depth: 61 },
-  { kind: 'heart', x: -9, depth: 71 },
+const previewSeed = 42
+const practiceCourse: readonly OceanObstacle[] = [
+  { id: 1, kind: 'buoy', x: 0, distance: 42, ...oceanHitboxes.buoy },
+  { id: 2, kind: 'reef', x: -8, distance: 57, ...oceanHitboxes.reef },
+  { id: 3, kind: 'driftwood', x: 0, distance: 72, phase: 0, ...oceanHitboxes.driftwood },
+  { id: 4, kind: 'current', x: 6, distance: 92, direction: 1, ...oceanHitboxes.current },
+  { id: 5, kind: 'rocks', x: 0, distance: 108, ...oceanHitboxes.rocks },
+  { id: 6, kind: 'buoy', x: -5, distance: 134, ...oceanHitboxes.buoy },
+  { id: 7, kind: 'reef', x: 0, distance: 157, ...oceanHitboxes.reef },
 ]
 
 const warningObjects: readonly OceanVisual[] = [
@@ -34,85 +32,133 @@ const warningObjects: readonly OceanVisual[] = [
   { kind: 'coin', x: 1.3, depth: 29 },
 ]
 
+function readHud(round: OceanRound) {
+  return {
+    speed: round.speed.toFixed(1),
+    score: oceanScore(round),
+    health: round.health,
+    boostSeconds: Math.ceil(Math.max(0, round.boostReadyAt - round.tick) * fixedStep),
+  }
+}
+
 function OceanRushPreview() {
   const canvas = useRef<HTMLCanvasElement>(null)
-  const [paused, setPaused] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches)
+  const jump = useRef<HTMLButtonElement>(null)
+  const boost = useRef<HTMLButtonElement>(null)
+  const controls = useRef<{ togglePause(): void; toggleWarning(): void }>(null)
+  const [paused, setPaused] = useState(true)
   const [warning, setWarning] = useState(false)
-  const clock = useRef({ time: 0, distance: 0 })
-  const speed = warning ? topSpeed : displaySpeed
+  const [hud, setHud] = useState(() => readHud(newOceanRound(previewSeed)))
 
   useEffect(() => {
     const element = canvas.current
-    if (!element) return
+    if (!element || !jump.current || !boost.current) return
     const renderer = createOceanRenderer(element)
     if (!renderer) return
-
+    const loop = createOceanLoop(newOceanRound(previewSeed), practiceCourse)
     const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
     const portrait = matchMedia('(orientation: portrait)')
+    const listeners = new AbortController()
     let frameId = 0
-    let last: number | undefined
-    const scene = clock.current
+    let playing = false
+    let showWarning = false
+    let lastHudTick = -1
+
+    function publishHud() {
+      lastHudTick = loop.round.tick
+      setHud(readHud(loop.round))
+    }
 
     function draw() {
-      const { time, distance } = scene
-      const objects = warning ? warningObjects : sampleObjects.map((object) => ({
-        ...object,
-        depth: (object.depth - (distance % sceneLength) + sceneLength) % sceneLength,
-      }))
-      const phase = time % 7
+      const sample = loop.sample()
       renderer?.draw({
-        distance,
-        time: reducedMotion.matches ? 0 : time,
-        surferX: warning || reducedMotion.matches ? 0 : Math.sin(time * .8) * 2.7,
-        lean: warning || reducedMotion.matches ? 0 : Math.cos(time * .8),
-        jump: warning || reducedMotion.matches || phase < 4.4 || phase > 5.16 ? 0 : Math.sin((phase - 4.4) / .76 * Math.PI),
+        distance: showWarning ? 0 : sample.distance,
+        time: reducedMotion.matches || showWarning ? 0 : sample.tick * fixedStep,
+        surferX: showWarning ? 0 : sample.x,
+        lean: showWarning ? 0 : sample.lean,
+        jump: showWarning ? 0 : sample.height,
+        hit: !showWarning && loop.round.tick < loop.round.invulnerableUntil,
         reducedMotion: reducedMotion.matches,
-        objects,
+        objects: showWarning ? warningObjects : practiceCourse.map((obstacle) => ({
+          kind: obstacle.kind,
+          x: oceanObstacleX(obstacle, sample.tick),
+          depth: obstacle.distance - sample.distance,
+        })),
       })
     }
 
-    function step(timestamp: number) {
-      const delta = last === undefined ? 0 : Math.min(.05, (timestamp - last) / 1000)
-      last = timestamp
-      scene.time += delta
-      scene.distance += delta * speed
-      draw()
-      frameId = requestAnimationFrame(step)
-    }
-
-    function updatePlayback() {
+    function pause() {
       cancelAnimationFrame(frameId)
-      last = undefined
-      if (!paused && !portrait.matches && !document.hidden) frameId = requestAnimationFrame(step)
-      else draw()
-    }
-
-    function fit() {
-      const bounds = element?.getBoundingClientRect()
-      if (!bounds) return
-      renderer?.resize(bounds.width, bounds.height, devicePixelRatio)
+      playing = false
+      loop.clearClock()
+      input.clear()
+      publishHud()
+      setPaused(true)
       draw()
     }
 
-    const resize = new ResizeObserver(fit)
+    function frame(timestamp: number) {
+      if (document.hidden || portrait.matches || !loop.frame(timestamp, input.take) || loop.round.health === 0) {
+        pause()
+        return
+      }
+      if (loop.round.tick - lastHudTick >= 12) publishHud()
+      draw()
+      frameId = requestAnimationFrame(frame)
+    }
+
+    function togglePause() {
+      if (showWarning || portrait.matches || document.hidden) return
+      if (playing) {
+        pause()
+        return
+      }
+      if (loop.round.health === 0) {
+        loop.reset(newOceanRound(previewSeed))
+        publishHud()
+      }
+      playing = true
+      setPaused(false)
+      frameId = requestAnimationFrame(frame)
+    }
+
+    function toggleWarning() {
+      showWarning = !showWarning
+      setWarning(showWarning)
+      pause()
+    }
+
+    const input = bindOceanInput(element, jump.current, boost.current, () => playing, togglePause, listeners.signal)
+    controls.current = { togglePause, toggleWarning }
+    const resize = new ResizeObserver(() => {
+      const bounds = element.getBoundingClientRect()
+      renderer.resize(bounds.width, bounds.height, devicePixelRatio)
+      draw()
+    })
     resize.observe(element)
-    document.addEventListener('visibilitychange', updatePlayback)
-    portrait.addEventListener('change', updatePlayback)
-    reducedMotion.addEventListener('change', draw)
-    fit()
-    updatePlayback()
+    const options = { signal: listeners.signal }
+    window.addEventListener('blur', pause, options)
+    window.addEventListener('pagehide', pause, options)
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) pause()
+    }, options)
+    portrait.addEventListener('change', pause, options)
+    reducedMotion.addEventListener('change', draw, options)
     return () => {
       cancelAnimationFrame(frameId)
+      input.clear()
       resize.disconnect()
-      document.removeEventListener('visibilitychange', updatePlayback)
-      portrait.removeEventListener('change', updatePlayback)
-      reducedMotion.removeEventListener('change', draw)
+      listeners.abort()
+      controls.current = null
     }
-  }, [speed, paused, warning])
+  }, [])
+
+  const playLabel = hud.health === 0 ? '重开物理测试' : paused ? '开始或继续' : '暂停'
+  const speed = warning ? topSpeed : hud.speed
 
   return (
     <main className="ocean-preview">
-      <canvas ref={canvas} role="img" aria-label="海面透视、冲浪者和障碍物的画面预览" />
+      <canvas ref={canvas} role="img" aria-label="海面、冲浪者和障碍物" />
       <header className="ocean-mast">
         <div className="ocean-brand">
           <span className="ocean-logo"><Waves size={23} aria-hidden="true" /></span>
@@ -121,26 +167,36 @@ function OceanRushPreview() {
             <span>Ocean Rush</span>
           </div>
         </div>
-        <div className="ocean-speed" aria-label={`预览航速每秒 ${speed} 米`}>
-          <span>航速</span>
-          <strong>{speed} <small>m/s</small></strong>
+        <div className="ocean-hud">
+          {!warning && <div className="ocean-speed"><span>分数</span><strong>{hud.score}</strong></div>}
+          {!warning && <div className="ocean-speed"><span>生命</span><strong>{hud.health}</strong></div>}
+          <div className="ocean-speed"><span>航速</span><strong>{speed} <small>m/s</small></strong></div>
         </div>
       </header>
       <footer className="ocean-controls">
-        <div className="ocean-mode" aria-live="polite">
+        <div className="ocean-mode">
           <Compass size={19} aria-hidden="true" />
           {warning ? (
             <div><strong>预警视距</strong><span>普通 37.8 m · 复杂 49 m</span></div>
           ) : (
-            <div><strong>画面预览</strong><span>检验横屏视域与动效</span></div>
+            <div><strong>物理测试</strong><span>拖动海面或用 ← / → 转向</span></div>
           )}
         </div>
         <div className="ocean-actions">
-          <button type="button" aria-pressed={warning} onClick={() => setWarning((value) => !value)}>
+          <button type="button" ref={jump} disabled={paused || warning} hidden={warning}>
+            <ArrowUp size={17} aria-hidden="true" /> 跳跃
+          </button>
+          <button type="button" ref={boost} disabled={paused || warning} hidden={warning}>
+            <Zap size={17} aria-hidden="true" /> 加速{hud.boostSeconds > 0 && ` ${hud.boostSeconds}s`}
+          </button>
+          <button type="button" aria-pressed={warning} onClick={() => controls.current?.toggleWarning()}>
             <Maximize2 size={17} aria-hidden="true" /> 预警校验
           </button>
-          <button type="button" aria-label={paused ? '播放动画' : '暂停动画'}
-            onClick={() => setPaused((value) => !value)}>
+          <button type="button" aria-label={playLabel} disabled={warning}
+            onClick={(event) => {
+              if (event.detail > 0) event.currentTarget.blur()
+              controls.current?.togglePause()
+            }}>
             {paused ? <Play size={19} aria-hidden="true" /> : <Pause size={19} aria-hidden="true" />}
           </button>
         </div>

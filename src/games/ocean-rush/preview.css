@@ -44,6 +44,7 @@ body {
 .ocean-controls { bottom: max(14px, env(safe-area-inset-bottom)); }
 
 .ocean-brand,
+.ocean-hud,
 .ocean-mode,
 .ocean-actions {
   display: flex;
@@ -123,6 +124,13 @@ body {
   font: inherit;
   font-size: 13px;
   cursor: pointer;
+}
+
+.ocean-actions button[hidden] { display: none; }
+
+.ocean-actions button:disabled {
+  opacity: .65;
+  cursor: default;
 }
 
 .ocean-actions button[aria-pressed='true'] {

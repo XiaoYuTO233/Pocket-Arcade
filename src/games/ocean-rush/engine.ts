@@ -1,0 +1,199 @@
+import { fixedStep, oceanCruiseSpeed, oceanHitboxes, oceanPhysics as physics } from './config'
+
+interface OceanBox {
+  id: number
+  x: number
+  distance: number
+  width: number
+  length: number
+}
+
+export type OceanObstacle = OceanBox & (
+  | { kind: 'reef' | 'buoy' | 'rocks' }
+  | { kind: 'driftwood'; phase: number }
+  | { kind: 'current'; direction: -1 | 1 }
+)
+
+export interface OceanInput {
+  steer: number
+  jump: boolean
+  boost: boolean
+}
+
+export interface OceanRound {
+  seed: number
+  tick: number
+  x: number
+  distance: number
+  lateralSpeed: number
+  speed: number
+  height: number
+  verticalSpeed: number
+  jumpReadyAt: number
+  activeBoostUntil: number
+  boostReadyAt: number
+  pickupBoostUntil: number
+  health: number
+  shield: boolean
+  invulnerableUntil: number
+  hitIds: readonly number[]
+  coins: number
+}
+
+const edge = (physics.waterWidth - physics.playerWidth) / 2
+const halfWidth = physics.playerWidth / 2
+const halfLength = physics.playerLength / 2
+
+export const idleOceanInput: Readonly<OceanInput> = { steer: 0, jump: false, boost: false }
+
+export function newOceanRound(seed: number): OceanRound {
+  return {
+    seed: seed >>> 0,
+    tick: 0,
+    x: 0,
+    distance: 0,
+    lateralSpeed: 0,
+    speed: physics.startingSpeed,
+    height: 0,
+    verticalSpeed: 0,
+    jumpReadyAt: 0,
+    activeBoostUntil: 0,
+    boostReadyAt: 0,
+    pickupBoostUntil: 0,
+    health: physics.maxHealth,
+    shield: false,
+    invulnerableUntil: 0,
+    hitIds: [],
+    coins: 0,
+  }
+}
+
+export function oceanScore(round: OceanRound) {
+  return Math.floor(round.distance) + round.coins * physics.coinsScore
+}
+
+function clamp(value: number, min: number, max: number) {
+  return Math.max(min, Math.min(value, max))
+}
+
+function approach(value: number, target: number, change: number) {
+  return value + clamp(target - value, -change, change)
+}
+
+export function oceanObstacleX(obstacle: OceanObstacle, tick: number) {
+  if (obstacle.kind !== 'driftwood') return obstacle.x
+  const angle = tick * fixedStep / physics.driftPeriod * Math.PI * 2 + obstacle.phase
+  return obstacle.x + Math.sin(angle) * physics.driftAmplitude
+}
+
+// Returns the portion of the step that lies inside one expanded box axis.
+function axisInterval(start: number, end: number, extent: number) {
+  if (start === end) return Math.abs(start) <= extent ? { enter: 0, leave: 1 } : null
+  const first = (-extent - start) / (end - start)
+  const second = (extent - start) / (end - start)
+  return { enter: Math.min(first, second), leave: Math.max(first, second) }
+}
+
+function jumpHeight(height: number, velocity: number, seconds: number) {
+  return Math.max(0, height + velocity * seconds - physics.gravity * seconds ** 2 / 2)
+}
+
+function touchesObstacle(
+  obstacle: Exclude<OceanObstacle, { kind: 'current' }>,
+  start: OceanRound,
+  end: OceanRound,
+  jumpVelocity: number,
+) {
+  const longitudinal = axisInterval(
+    start.distance - obstacle.distance, end.distance - obstacle.distance, halfLength + obstacle.length / 2,
+  )
+  if (!longitudinal || longitudinal.enter > 1 || longitudinal.leave < 0) return false
+  const lateral = axisInterval(
+    start.x - oceanObstacleX(obstacle, start.tick), end.x - oceanObstacleX(obstacle, end.tick),
+    halfWidth + obstacle.width / 2,
+  )
+  if (!lateral) return false
+  const enter = Math.max(0, longitudinal.enter, lateral.enter)
+  const leave = Math.min(1, longitudinal.leave, lateral.leave)
+  if (enter > leave) return false
+
+  // The arc is concave, so its lowest clearance over the overlap is at one of its ends.
+  const clearance = oceanHitboxes[obstacle.kind].clearance
+  if (clearance === Infinity) return true
+  return Math.min(
+    jumpHeight(start.height, jumpVelocity, enter * fixedStep),
+    jumpHeight(start.height, jumpVelocity, leave * fixedStep),
+  ) < clearance
+}
+
+export function stepOcean(round: OceanRound, input: Readonly<OceanInput>, obstacles: readonly OceanObstacle[]): OceanRound {
+  if (round.health === 0) return round
+  const tick = round.tick + 1
+  let { activeBoostUntil, boostReadyAt } = round
+  if (input.boost && round.tick >= boostReadyAt) {
+    activeBoostUntil = round.tick + physics.activeBoostTicks
+    boostReadyAt = round.tick + physics.activeBoostCooldownTicks
+  }
+
+  let current: Extract<OceanObstacle, { kind: 'current' }> | undefined
+  for (const obstacle of obstacles) {
+    if (obstacle.kind === 'current'
+      && Math.abs(obstacle.distance - round.distance) <= obstacle.length / 2 + halfLength
+      && Math.abs(obstacle.x - round.x) <= obstacle.width / 2 + halfWidth
+      && (!current || obstacle.id < current.id)) current = obstacle
+  }
+
+  const cruise = oceanCruiseSpeed(round.distance) * (current ? physics.currentSpeedMultiplier : 1)
+  const boost = Math.max(
+    round.tick < activeBoostUntil ? physics.activeBoostSpeed : 0,
+    round.tick < round.pickupBoostUntil ? physics.pickupBoostSpeed : 0,
+  )
+  const targetSpeed = Math.min(physics.maxSpeed, cruise + boost)
+  const acceleration = round.speed > targetSpeed ? physics.forwardBraking
+    : boost > 0 ? physics.boostAcceleration : physics.cruiseAcceleration
+  const speed = clamp(approach(round.speed, targetSpeed, acceleration * fixedStep), physics.minSpeed, physics.maxSpeed)
+
+  const jumping = input.jump && round.height === 0 && round.tick >= round.jumpReadyAt
+  const verticalSpeed = jumping ? physics.jumpSpeed : round.verticalSpeed
+  const height = jumpHeight(round.height, verticalSpeed, fixedStep)
+  const landed = round.height > 0 && height === 0
+  const steer = clamp(input.steer, -1, 1)
+  const steering = steer === 0 ? physics.lateralBraking
+    : jumping || round.height > 0 ? physics.airSteering : physics.groundSteering
+  const drift = (current?.direction ?? 0) * physics.currentPush * fixedStep
+  const lateralSpeed = clamp(
+    approach(round.lateralSpeed, steer * physics.lateralSpeed, steering * fixedStep) + drift,
+    -physics.lateralSpeed, physics.lateralSpeed,
+  )
+  const x = round.x + lateralSpeed * fixedStep
+
+  const next: OceanRound = {
+    ...round,
+    tick,
+    x: clamp(x, -edge, edge),
+    distance: round.distance + speed * fixedStep,
+    speed,
+    lateralSpeed: (x >= edge && lateralSpeed > 0) || (x <= -edge && lateralSpeed < 0) ? 0 : lateralSpeed,
+    height,
+    verticalSpeed: height > 0 ? verticalSpeed - physics.gravity * fixedStep : 0,
+    jumpReadyAt: landed ? tick + physics.landingRecoveryTicks : round.jumpReadyAt,
+    activeBoostUntil,
+    boostReadyAt,
+  }
+
+  if (round.tick < round.invulnerableUntil) return next
+  let hit: number | undefined
+  for (const obstacle of obstacles) {
+    if (obstacle.kind !== 'current' && (hit === undefined || obstacle.id < hit)
+      && !round.hitIds.includes(obstacle.id) && touchesObstacle(obstacle, round, next, verticalSpeed)) hit = obstacle.id
+  }
+  if (hit === undefined) return next
+  return {
+    ...next,
+    health: next.health - (next.shield ? 0 : 1),
+    speed: next.shield ? next.speed : Math.max(physics.minSpeed, next.speed * physics.hitSpeedMultiplier),
+    shield: false,
+    invulnerableUntil: tick + physics.invulnerabilityTicks,
+    hitIds: [...round.hitIds, hit],
+  }
+}

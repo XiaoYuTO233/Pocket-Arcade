@@ -1,6 +1,8 @@
+import { oceanPhysics } from './config'
+
 export const viewDistance = 72
-export const waterWidth = 32
-export const topSpeed = 28
+export const waterWidth = oceanPhysics.waterWidth
+export const topSpeed = oceanPhysics.maxSpeed
 export const warningDistance = {
   standard: topSpeed * 1.35,
   complex: topSpeed * 1.75,
