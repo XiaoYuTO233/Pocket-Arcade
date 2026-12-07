@@ -1,0 +1,155 @@
+:root {
+  color-scheme: dark;
+  font-family: 'Space Grotesk Variable', 'Noto Sans SC Variable', system-ui, sans-serif;
+  color: #edf9f3;
+  background: #073e59;
+  -webkit-tap-highlight-color: transparent;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+.ocean-preview {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  isolation: isolate;
+}
+
+.ocean-preview canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.ocean-mast,
+.ocean-controls {
+  position: absolute;
+  left: max(16px, env(safe-area-inset-left));
+  right: max(16px, env(safe-area-inset-right));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ocean-mast { top: max(14px, env(safe-area-inset-top)); }
+.ocean-controls { bottom: max(14px, env(safe-area-inset-bottom)); }
+
+.ocean-brand,
+.ocean-mode,
+.ocean-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ocean-brand {
+  color: #08374d;
+  padding: 7px 11px 7px 7px;
+  border-radius: 11px;
+  background: #f3ffeee8;
+  box-shadow: 0 3px 15px #173a4f1c;
+}
+
+.ocean-logo {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  color: #e6f9ef;
+  background: #0d566a;
+}
+
+.ocean-brand h1 {
+  margin: 0;
+  font-size: clamp(16px, 2.3dvh, 22px);
+  line-height: 1.15;
+}
+
+.ocean-brand div > span {
+  display: block;
+  margin-block-start: 2px;
+  color: #345e6d;
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.ocean-speed,
+.ocean-mode,
+.ocean-actions button {
+  background: #082f49ec;
+  border: 1px solid #aaf3eb58;
+  border-radius: 9px;
+  box-shadow: 0 3px 14px #09385331;
+}
+
+.ocean-speed {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  padding: 6px 11px;
+  font-size: 12px;
+}
+
+.ocean-speed strong { color: #e8ffa9; font-size: 22px; }
+.ocean-speed small { font-size: 10px; }
+
+.ocean-mode { padding: 7px 10px; }
+.ocean-mode svg { color: #86e4e4; }
+.ocean-mode strong,
+.ocean-mode span { display: block; }
+.ocean-mode strong { font-size: 13px; }
+.ocean-mode span { color: #b9e3e1; font-size: 11px; }
+
+.ocean-actions { gap: 6px; }
+
+.ocean-actions button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 6px 10px;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.ocean-actions button[aria-pressed='true'] {
+  color: #173843;
+  background: #e6f8b9;
+}
+
+.ocean-actions button:focus-visible {
+  outline: 2px solid #ecffb9;
+  outline-offset: 3px;
+}
+
+.ocean-rotate { display: none; }
+
+@media (orientation: portrait) {
+  .ocean-mast,
+  .ocean-controls { display: none; }
+
+  .ocean-rotate {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 15px;
+    background: #073b56f0;
+  }
+
+  .ocean-rotate h2 { margin: 0; font-size: 20px; }
+}
