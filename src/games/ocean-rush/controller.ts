@@ -1,13 +1,12 @@
 import { fixedStep, oceanPhysics as physics, oceanSteering } from './config'
-import { stepOcean } from './engine'
-import type { OceanInput, OceanObstacle, OceanRound } from './engine'
+import type { OceanInput, OceanRound } from './engine'
 
 const maxFrameDelta = physics.maxStepsPerFrame * fixedStep
 const timeEpsilon = 1e-9
 
 export function createOceanLoop(
   initial: OceanRound,
-  obstacles: readonly OceanObstacle[] | ((round: OceanRound) => readonly OceanObstacle[]),
+  advance: (round: OceanRound, input: Readonly<OceanInput>) => OceanRound,
 ) {
   let round = initial
   let previous = initial
@@ -38,8 +37,7 @@ export function createOceanLoop(
       for (let steps = 0; steps < physics.maxStepsPerFrame && round.health > 0
         && remainder + timeEpsilon >= fixedStep; steps++) {
         previous = round
-        const scene = typeof obstacles === 'function' ? obstacles(round) : obstacles
-        round = stepOcean(round, inputAtStep(round.tick), scene)
+        round = advance(round, inputAtStep(round.tick))
         remainder = Math.max(0, remainder - fixedStep)
       }
       if (round.health === 0) clearClock()

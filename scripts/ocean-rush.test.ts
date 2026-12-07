@@ -158,7 +158,7 @@ test('30, 60 and 120 Hz replay the same seeds, per-tick inputs, contacts and sco
       { id: 2, kind: 'reef', x: 0, distance: 29, ...oceanHitboxes.reef },
       { id: 3, kind: 'rocks', x: -5, distance: 45, ...oceanHitboxes.rocks },
     ]
-    const loop = createOceanLoop(newOceanRound(seed), obstacles)
+    const loop = createOceanLoop(newOceanRound(seed), (round, input) => stepOcean(round, input, obstacles))
     const trace: OceanRound[] = []
     function input(tick: number): OceanInput {
       trace.push(loop.round)
@@ -182,7 +182,7 @@ test('30, 60 and 120 Hz replay the same seeds, per-tick inputs, contacts and sco
 })
 
 test('the accumulator bounds each frame and discards time across a pause', () => {
-  const loop = createOceanLoop(newOceanRound(42), [])
+  const loop = createOceanLoop(newOceanRound(42), (round, input) => stepOcean(round, input, []))
   const input = () => steerRight
   loop.frame(0, input)
   loop.frame(100, input)

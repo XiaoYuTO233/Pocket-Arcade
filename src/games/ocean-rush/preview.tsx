@@ -7,7 +7,13 @@ import { fixedStep } from './config'
 import { bindOceanInput, createOceanLoop } from './controller'
 import { newOceanRound, oceanObstacleX, oceanScore } from './engine'
 import type { OceanRound } from './engine'
-import { createOceanCourse } from './generation'
+import { AudioService } from '../../services/audio'
+import { StorageService } from '../../services/storage'
+import { oceanSound, pulseTicks } from './effects'
+import type { OceanPulse } from './effects'
+import type { OceanMonster } from './monster'
+import { createOceanWorld } from './world'
+import type { OceanEvent } from './world'
 import { topSpeed, warningDistance } from './projection'
 import { createOceanRenderer } from './renderer'
 import type { OceanVisual } from './renderer'
@@ -25,11 +31,21 @@ const warningObjects: readonly OceanVisual[] = [
   { kind: 'coin', x: 1.3, depth: 29 },
 ]
 
-function readHud(round: OceanRound) {
+const monsterStatus: Partial<Record<OceanMonster['phase'], string>> = {
+  arrival: '海怪出现', chase: '海怪逼近', warning: '海怪蓄势 · 横向离开警戒带', lunge: '冲刺中',
+}
+
+function readHud(round: OceanRound, monster?: OceanMonster) {
   return {
     speed: round.speed.toFixed(1),
     score: oceanScore(round),
     health: round.health,
+    distance: Math.floor(round.distance),
+    coins: round.coins,
+    shield: round.shield,
+    pickupBoost: Math.ceil(Math.max(0, round.pickupBoostUntil - round.tick) * fixedStep),
+    magnet: Math.ceil(Math.max(0, round.magnetUntil - round.tick) * fixedStep),
+    danger: monster && monsterStatus[monster.phase],
     boostSeconds: Math.ceil(Math.max(0, round.boostReadyAt - round.tick) * fixedStep),
   }
 }
@@ -48,8 +64,14 @@ function OceanRushPreview() {
     if (!element || !jump.current || !boost.current) return
     const renderer = createOceanRenderer(element)
     if (!renderer) return
-    let course = createOceanCourse(previewSeed)
-    const loop = createOceanLoop(newOceanRound(previewSeed), (round) => course.update(round.distance))
+    AudioService.setEnabled(StorageService.getPreferences().soundEnabled)
+    let pulses: OceanPulse[] = []
+    function feedback(event: OceanEvent, tick: number) {
+      pulses.push({ event, tick })
+      AudioService.play(oceanSound(event))
+    }
+    let world = createOceanWorld(previewSeed, feedback)
+    const loop = createOceanLoop(newOceanRound(previewSeed), (round, input) => world.step(round, input))
     const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
     const portrait = matchMedia('(orientation: portrait)')
     const listeners = new AbortController()
@@ -60,11 +82,12 @@ function OceanRushPreview() {
 
     function publishHud() {
       lastHudTick = loop.round.tick
-      setHud(readHud(loop.round))
+      setHud(readHud(loop.round, world.monster))
     }
 
     function draw() {
       const sample = loop.sample()
+      pulses = pulses.filter(({ tick }) => sample.tick - tick < pulseTicks)
       renderer?.draw({
         distance: showWarning ? 0 : sample.distance,
         time: reducedMotion.matches || showWarning ? 0 : sample.tick * fixedStep,
@@ -73,7 +96,12 @@ function OceanRushPreview() {
         jump: showWarning ? 0 : sample.height,
         hit: !showWarning && loop.round.tick < loop.round.invulnerableUntil,
         reducedMotion: reducedMotion.matches,
-        objects: showWarning ? warningObjects : course.obstacles.map((obstacle) => ({
+        tick: sample.tick,
+        monster: showWarning ? undefined : world.monster,
+        shield: !showWarning && loop.round.shield,
+        magnet: !showWarning && loop.round.tick < loop.round.magnetUntil,
+        pulses: showWarning ? undefined : pulses,
+        objects: showWarning ? warningObjects : [...world.obstacles.map((obstacle) => ({
           kind: obstacle.kind,
           x: oceanObstacleX(obstacle, sample.tick),
           depth: obstacle.distance - sample.distance,
@@ -81,7 +109,9 @@ function OceanRushPreview() {
           length: obstacle.length,
           currentDirection: obstacle.kind === 'current' ? obstacle.direction : undefined,
           warning: sample.distance >= obstacle.warningAt && obstacle.distance >= sample.distance,
-        })),
+        })), ...world.pickups.map((pickup) => ({
+          kind: pickup.kind, x: pickup.x, depth: pickup.distance - sample.distance,
+        }))],
       })
     }
 
@@ -112,10 +142,12 @@ function OceanRushPreview() {
         return
       }
       if (loop.round.health === 0) {
-        course = createOceanCourse(previewSeed)
+        world = createOceanWorld(previewSeed, feedback)
+        pulses = []
         loop.reset(newOceanRound(previewSeed))
         publishHud()
       }
+      AudioService.play('click')
       playing = true
       setPaused(false)
       frameId = requestAnimationFrame(frame)
@@ -169,6 +201,8 @@ function OceanRushPreview() {
         <div className="ocean-hud">
           {!warning && <div className="ocean-speed"><span>分数</span><strong>{hud.score}</strong></div>}
           {!warning && <div className="ocean-speed"><span>生命</span><strong>{hud.health}</strong></div>}
+          {!warning && <div className="ocean-speed"><span>距离</span><strong>{hud.distance} <small>m</small></strong></div>}
+          {!warning && <div className="ocean-speed"><span>金币</span><strong>{hud.coins}</strong></div>}
           <div className="ocean-speed"><span>航速</span><strong>{speed} <small>m/s</small></strong></div>
         </div>
       </header>
@@ -178,7 +212,10 @@ function OceanRushPreview() {
           {warning ? (
             <div><strong>预警视距</strong><span>普通 37.8 m · 复杂 49 m</span></div>
           ) : (
-            <div><strong>种子 {previewSeed}</strong><span>拖动海面或用 ← / → 转向</span></div>
+            <div><strong>{hud.danger ?? `种子 ${previewSeed}`}</strong>
+              <span>{[hud.shield && '护盾', hud.pickupBoost > 0 && `拾取加速 ${hud.pickupBoost}s`,
+                hud.magnet > 0 && `磁铁 ${hud.magnet}s`].filter(Boolean).join(' · ') || '拖动海面或用 ← / → 转向'}</span>
+            </div>
           )}
         </div>
         <div className="ocean-actions">

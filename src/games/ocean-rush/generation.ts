@@ -211,18 +211,23 @@ export function nextOceanSegment(generator: OceanGenerator): OceanSegment {
   return fallback
 }
 
-export function createOceanCourse(seed: number) {
+export function createOceanCourse(seed: number, onSegment?: (segment: OceanSegment) => void) {
   const generator = createOceanGenerator(seed)
   let obstacles: readonly OceanHazard[] = generator.tail.obstacles
+  let segments: readonly OceanSegment[] = [generator.tail]
+  onSegment?.(generator.tail)
   return {
     get obstacles() { return obstacles },
+    get segments() { return segments },
     update(distance: number) {
       while (generator.tail.end < distance + rules.lookahead) {
         const segment = nextOceanSegment(generator)
+        segments = [...segments.filter((item) => item.end >= distance - 2), segment]
         obstacles = [
           ...obstacles.filter((item) => item.distance + item.length / 2 + playerHalfLength >= distance - 2),
           ...segment.obstacles,
         ]
+        onSegment?.(segment)
       }
       return obstacles
     },

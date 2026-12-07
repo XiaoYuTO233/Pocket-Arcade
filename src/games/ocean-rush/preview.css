@@ -161,3 +161,10 @@ body {
 
   .ocean-rotate h2 { margin: 0; font-size: 20px; }
 }
+
+@media (orientation: landscape) and (max-width: 610px) {
+  .ocean-hud { gap: 4px; }
+  .ocean-hud .ocean-speed { padding: 4px 6px; gap: 4px; }
+  .ocean-hud .ocean-speed strong { font-size: 15px; }
+  .ocean-brand > .ocean-logo { display: none; }
+}

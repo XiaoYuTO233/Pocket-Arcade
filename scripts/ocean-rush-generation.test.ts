@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { oceanCruiseSpeed, oceanGeneration as rules, oceanPhysics as physics } from '../src/games/ocean-rush/config'
 import { createOceanLoop } from '../src/games/ocean-rush/controller'
-import { idleOceanInput, newOceanRound } from '../src/games/ocean-rush/engine'
+import { idleOceanInput, newOceanRound, stepOcean } from '../src/games/ocean-rush/engine'
 import type { OceanRound } from '../src/games/ocean-rush/engine'
 import { createOceanCourse, createOceanGenerator, nextOceanSegment, oceanPhase, oceanWarningTime,
   obstacleWarningAt, validateOceanLayout } from '../src/games/ocean-rush/generation'
@@ -143,7 +143,7 @@ test('a live course crosses each stage at its boundary and keeps published hazar
 test('the live procedural course is independent of display frame timing', () => {
   function play(hz: number) {
     const course = createOceanCourse(127)
-    const loop = createOceanLoop(newOceanRound(127), (round) => course.update(round.distance))
+    const loop = createOceanLoop(newOceanRound(127), (round, input) => stepOcean(round, input, course.update(round.distance)))
     for (let i = 0; i <= 15 * hz; i++) {
       loop.frame(i * 1000 / hz, (tick) => ({ ...idleOceanInput, jump: tick === 880, boost: tick === 100 }))
     }

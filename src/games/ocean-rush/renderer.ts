@@ -1,5 +1,8 @@
 import { paintCoast, paintObject, paintSurfer, paintWarning } from './art'
 import type { OceanObjectKind } from './art'
+import { paintOceanMonster, paintOceanPulse } from './effects'
+import type { OceanPulse } from './effects'
+import type { OceanMonster } from './monster'
 import { oceanCamera, project, viewDistance, waterWidth } from './projection'
 import type { OceanCamera } from './projection'
 
@@ -22,6 +25,11 @@ export interface OceanFrame {
   hit: boolean
   reducedMotion: boolean
   objects: readonly OceanVisual[]
+  tick: number
+  monster?: OceanMonster
+  pulses?: readonly OceanPulse[]
+  shield?: boolean
+  magnet?: boolean
 }
 
 const ripples = Array.from({ length: 76 }, (_, index) => ({
@@ -175,6 +183,8 @@ export function createOceanRenderer(canvas: HTMLCanvasElement) {
         ctx.restore()
       }
 
+      if (frame.monster) paintOceanMonster(ctx, camera, frame.monster, frame.tick, frame.reducedMotion)
+      for (const pulse of frame.pulses ?? []) paintOceanPulse(ctx, camera, pulse, frame.distance, frame.tick, frame.reducedMotion)
       const surfer = project(camera, frame.surferX, 0)
       const surferSize = Math.max(49, Math.min(126, height * .25))
       ctx.save()
@@ -186,6 +196,15 @@ export function createOceanRenderer(canvas: HTMLCanvasElement) {
         ctx.strokeStyle = '#ffe295'
         ctx.lineWidth = 2
         ctx.stroke()
+      }
+      if (frame.shield || frame.magnet) {
+        ctx.beginPath()
+        ctx.ellipse(0, -surferSize * .14, surferSize * .43, surferSize * .32, 0, 0, 2 * Math.PI)
+        ctx.strokeStyle = frame.shield ? '#bbff9e' : '#e3bafe'
+        ctx.lineWidth = 2
+        if (!frame.shield) ctx.setLineDash([5, 4])
+        ctx.stroke()
+        ctx.setLineDash([])
       }
       paintSurfer(ctx, surferSize, frame.lean, frame.time, frame.jump)
       ctx.restore()

@@ -82,3 +82,29 @@ export const oceanGeneration = {
     { start: 1500, length: 64, rows: [10, 24, 38, 52], occupancy: 0.70, weights: [24, 14, 22, 25, 15] },
   ],
 } as const
+
+export const oceanRewards = {
+  chance: .65,
+  weights: { coin: 68, boost: 12, shield: 8, magnet: 8, heart: 4 },
+  supportSpacing: [100, 100, 140, 140],
+  boostTicks: 240,
+  magnetTicks: 600,
+  magnetRadius: 3.5,
+  magnetSpeed: 12,
+  pickupRadius: .35,
+} as const
+
+export const oceanMonster = {
+  startDistance: 240,
+  arrivalTicks: 72,
+  chaseTicks: 1440,
+  retryTicks: 24,
+  warningTicks: [180, 216, 252],
+  lungeTicks: 44,
+  leaveTicks: 54,
+  startGap: 14,
+  minimumGap: 4,
+  bandWidth: 4,
+  pressure: [0, 1.2, 1.8, 2.4],
+  cooldownTicks: [0, 3600, 2880, 2160],
+} as const

@@ -7,6 +7,13 @@ const patterns = {
   runnerHit: [170, 105],
   runnerMilestone: [520, 780],
   runnerRecord: [660, 880, 1100],
+  oceanCoin: [710, 1050],
+  oceanPickup: [390, 585, 780],
+  oceanBlock: [690, 390, 670],
+  oceanHit: [145, 83],
+  oceanFade: [430, 320],
+  oceanWake: [155, 190],
+  oceanWarning: [240, 316, 240],
 } as const
 
 export type SoundEffect = keyof typeof patterns

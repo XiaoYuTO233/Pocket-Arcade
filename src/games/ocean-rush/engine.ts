@@ -33,6 +33,7 @@ export interface OceanRound {
   activeBoostUntil: number
   boostReadyAt: number
   pickupBoostUntil: number
+  magnetUntil: number
   health: number
   shield: boolean
   invulnerableUntil: number
@@ -60,6 +61,7 @@ export function newOceanRound(seed: number): OceanRound {
     activeBoostUntil: 0,
     boostReadyAt: 0,
     pickupBoostUntil: 0,
+    magnetUntil: 0,
     health: physics.maxHealth,
     shield: false,
     invulnerableUntil: 0,
@@ -87,7 +89,7 @@ export function oceanObstacleX(obstacle: OceanObstacle, tick: number) {
 }
 
 // Returns the portion of the step that lies inside one expanded box axis.
-function axisInterval(start: number, end: number, extent: number) {
+export function oceanAxisInterval(start: number, end: number, extent: number) {
   if (start === end) return Math.abs(start) <= extent ? { enter: 0, leave: 1 } : null
   const first = (-extent - start) / (end - start)
   const second = (extent - start) / (end - start)
@@ -105,11 +107,11 @@ function touchesObstacle(
   jumpVelocity: number,
   margin: number,
 ) {
-  const longitudinal = axisInterval(
+  const longitudinal = oceanAxisInterval(
     start.distance - obstacle.distance, end.distance - obstacle.distance, halfLength + obstacle.length / 2,
   )
   if (!longitudinal || longitudinal.enter > 1 || longitudinal.leave < 0) return false
-  const lateral = axisInterval(
+  const lateral = oceanAxisInterval(
     start.x - oceanObstacleX(obstacle, start.tick), end.x - oceanObstacleX(obstacle, end.tick),
     halfWidth + obstacle.width / 2 + margin,
   )
@@ -134,7 +136,7 @@ export interface OceanStepOptions {
   topSpeed?: boolean
 }
 
-export function stepOcean(
+export function moveOcean(
   round: OceanRound,
   input: Readonly<OceanInput>,
   obstacles: readonly OceanObstacle[],
@@ -182,7 +184,7 @@ export function stepOcean(
   )
   const x = round.x + lateralSpeed * fixedStep
 
-  const next: OceanRound = {
+  return {
     ...round,
     tick,
     x: clamp(x, -edge, edge),
@@ -195,12 +197,30 @@ export function stepOcean(
     activeBoostUntil,
     boostReadyAt,
   }
+}
 
+export interface OceanAttack {
+  id: number
+  x: number
+  width: number
+}
+
+export function resolveOceanDamage(
+  round: OceanRound,
+  next: OceanRound,
+  obstacles: readonly OceanObstacle[],
+  margin = 0,
+  attack?: OceanAttack,
+): OceanRound {
   if (round.tick < round.invulnerableUntil) return next
+  const jumpVelocity = round.height === 0 && next.height > 0 ? physics.jumpSpeed : round.verticalSpeed
   let hit: number | undefined
+  if (attack && !round.hitIds.includes(attack.id)
+    && Math.min(round.x, next.x) <= attack.x + attack.width / 2 + halfWidth + margin
+    && Math.max(round.x, next.x) >= attack.x - attack.width / 2 - halfWidth - margin) hit = attack.id
   for (const obstacle of obstacles) {
     if (obstacle.kind !== 'current' && (hit === undefined || obstacle.id < hit)
-      && !round.hitIds.includes(obstacle.id) && touchesObstacle(obstacle, round, next, verticalSpeed, margin)) hit = obstacle.id
+      && !round.hitIds.includes(obstacle.id) && touchesObstacle(obstacle, round, next, jumpVelocity, margin)) hit = obstacle.id
   }
   if (hit === undefined) return next
   return {
@@ -208,7 +228,17 @@ export function stepOcean(
     health: next.health - (next.shield ? 0 : 1),
     speed: next.shield ? next.speed : Math.max(physics.minSpeed, next.speed * physics.hitSpeedMultiplier),
     shield: false,
-    invulnerableUntil: tick + physics.invulnerabilityTicks,
+    invulnerableUntil: next.tick + physics.invulnerabilityTicks,
     hitIds: [...round.hitIds, hit],
   }
+}
+
+export function stepOcean(
+  round: OceanRound,
+  input: Readonly<OceanInput>,
+  obstacles: readonly OceanObstacle[],
+  options?: OceanStepOptions,
+): OceanRound {
+  if (round.health === 0) return round
+  return resolveOceanDamage(round, moveOcean(round, input, obstacles, options), obstacles, options?.horizontalMargin)
 }
