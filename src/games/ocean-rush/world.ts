@@ -1,10 +1,11 @@
 import { moveOcean, resolveOceanDamage } from './engine'
 import type { OceanInput, OceanObstacle, OceanRound } from './engine'
 import { createOceanCourse } from './generation'
+import type { OceanCourseState } from './generation'
 import { advanceOceanMonster, newOceanMonster, oceanMonsterStrike } from './monster'
 import type { OceanMonster } from './monster'
 import { collectOceanPickups, createOceanRewards, oceanRewardSlots } from './rewards'
-import type { OceanPickup, OceanReward } from './rewards'
+import type { OceanPickup, OceanReward, OceanRewardState } from './rewards'
 
 type OceanEventPoint = { x: number; distance: number }
 export type OceanEvent = OceanEventPoint & (
@@ -50,17 +51,27 @@ export function advanceOceanWorld(
   return { round: after, pickups: collected.remaining, monster }
 }
 
-export function createOceanWorld(seed: number, emit?: (event: OceanEvent, tick: number) => void) {
-  const rewards = createOceanRewards(seed)
-  let pickups: readonly OceanPickup[] = []
-  const course = createOceanCourse(seed, (segment) => { pickups = [...pickups, ...oceanRewardSlots(rewards, segment)] })
-  let monster = newOceanMonster()
+export interface OceanWorldState extends OceanContacts {
+  course: OceanCourseState
+  rewards: OceanRewardState
+}
+
+export function createOceanWorld(
+  seed: number,
+  emit?: (event: OceanEvent, tick: number) => void,
+  restored?: OceanWorldState,
+) {
+  const rewards = restored ? { ...restored.rewards } : createOceanRewards(seed)
+  let pickups: readonly OceanPickup[] = restored?.pickups ?? []
+  const course = createOceanCourse(seed, (segment) => { pickups = [...pickups, ...oceanRewardSlots(rewards, segment)] }, restored?.course)
+  let monster = restored?.monster ?? newOceanMonster()
 
   return {
     get obstacles() { return course.obstacles },
     get segments() { return course.segments },
     get pickups() { return pickups },
     get monster() { return monster },
+    snapshot(): OceanWorldState { return { course: course.snapshot(), rewards: { ...rewards }, pickups, monster } },
     step(round: OceanRound, input: Readonly<OceanInput>) {
       if (round.health === 0) return round
       const obstacles = course.update(round.distance)

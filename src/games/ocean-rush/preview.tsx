@@ -5,7 +5,7 @@ import { createRoot } from 'react-dom/client'
 import { ArrowUp, Compass, Maximize2, Pause, Play, RotateCw, Waves, Zap } from 'lucide-react'
 import { fixedStep } from './config'
 import { bindOceanInput, createOceanLoop } from './controller'
-import { newOceanRound, oceanObstacleX, oceanScore } from './engine'
+import { newOceanRound, oceanScore } from './engine'
 import type { OceanRound } from './engine'
 import { AudioService } from '../../services/audio'
 import { StorageService } from '../../services/storage'
@@ -15,7 +15,7 @@ import type { OceanMonster } from './monster'
 import { createOceanWorld } from './world'
 import type { OceanEvent } from './world'
 import { topSpeed, warningDistance } from './projection'
-import { createOceanRenderer } from './renderer'
+import { createOceanRenderer, oceanVisuals } from './renderer'
 import type { OceanVisual } from './renderer'
 import './preview.css'
 
@@ -101,17 +101,7 @@ function OceanRushPreview() {
         shield: !showWarning && loop.round.shield,
         magnet: !showWarning && loop.round.tick < loop.round.magnetUntil,
         pulses: showWarning ? undefined : pulses,
-        objects: showWarning ? warningObjects : [...world.obstacles.map((obstacle) => ({
-          kind: obstacle.kind,
-          x: oceanObstacleX(obstacle, sample.tick),
-          depth: obstacle.distance - sample.distance,
-          width: obstacle.width,
-          length: obstacle.length,
-          currentDirection: obstacle.kind === 'current' ? obstacle.direction : undefined,
-          warning: sample.distance >= obstacle.warningAt && obstacle.distance >= sample.distance,
-        })), ...world.pickups.map((pickup) => ({
-          kind: pickup.kind, x: pickup.x, depth: pickup.distance - sample.distance,
-        }))],
+        objects: showWarning ? warningObjects : oceanVisuals(world.obstacles, world.pickups, sample.distance, sample.tick),
       })
     }
 

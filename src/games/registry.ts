@@ -1,4 +1,4 @@
-import { Blocks, Cherry, Footprints, Shield, Grid2X2, Grid3X3, Puzzle, Route } from 'lucide-react'
+import { Blocks, Cherry, Footprints, Shield, Grid2X2, Grid3X3, Puzzle, Route, Waves } from 'lucide-react'
 import fireflyArtwork from '../assets/firefly-watch.svg'
 import mergeArtwork from '../assets/merge.png'
 import snakeArtwork from '../assets/snake.png'
@@ -17,6 +17,8 @@ import { clearSavedMatchRound } from './match3/storage'
 import { LaneDefense } from './LaneDefense'
 import { clearSavedDefenseRound } from './lane-defense/storage'
 import { VolcanoRunner } from './VolcanoRunner'
+import { OceanRush } from './OceanRush'
+import { clearSavedOceanRound } from './ocean-rush/storage'
 import { clearSavedRunner } from './runner/storage'
 import type { GameModule } from './types'
 
@@ -28,5 +30,6 @@ export const gameRegistry: readonly GameModule[] = [
   { id: 'sliding-puzzle', title: '数字华容道', description: '滑动数字归位，挑战三种棋盘', icon: Puzzle, component: SlidingPuzzle, clearSavedRound: clearSavedPuzzle, hasLevels: false, category: '数字益智', color: 'amber' },
   { id: 'happy-match', title: '开心消消乐', description: '交换水果连消，挑战十二道关卡', icon: Cherry, component: HappyMatch, clearSavedRound: clearSavedMatchRound, hasLevels: true, category: '三消闯关', color: 'green' },
   { id: 'volcano-runner', title: '火山小跑龙', description: '跳过岩块裂缝，俯身穿过石拱', icon: Footprints, component: VolcanoRunner, clearSavedRound: clearSavedRunner, hasLevels: false, category: '跑酷挑战', color: 'amber' },
-  { id: 'lane-defense', title: '萤火守夜', description: '夜林布阵，守住苔灯营地', icon: Shield, component: LaneDefense, clearSavedRound: clearSavedDefenseRound, hasLevels: true, category: '分路塔防', color: 'purple', artwork: fireflyArtwork },
+  { id: 'lane-defense', title: '萤火守夜', description: '夜林布阵，守住苔灯营地', icon: Shield, component: LaneDefense, clearSavedRound: clearSavedDefenseRound, hasLevels: true, category: '分路塔防', color: 'purple', artwork: fireflyArtwork, orientation: 'landscape' },
+  { id: 'ocean-rush', title: '海上疾行', description: '穿过礁石水道，拾取金币，避开追来的海怪', icon: Waves, component: OceanRush, clearSavedRound: clearSavedOceanRound, hasLevels: false, category: '跑酷挑战', color: 'blue', orientation: 'landscape' },
 ]

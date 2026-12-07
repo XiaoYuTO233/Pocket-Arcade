@@ -1,6 +1,9 @@
 import { paintCoast, paintObject, paintSurfer, paintWarning } from './art'
 import type { OceanObjectKind } from './art'
 import { paintOceanMonster, paintOceanPulse } from './effects'
+import { oceanObstacleX } from './engine'
+import type { OceanHazard } from './generation'
+import type { OceanPickup } from './rewards'
 import type { OceanPulse } from './effects'
 import type { OceanMonster } from './monster'
 import { oceanCamera, project, viewDistance, waterWidth } from './projection'
@@ -14,6 +17,20 @@ export interface OceanVisual {
   length?: number
   currentDirection?: -1 | 1
   warning?: boolean
+}
+
+export function oceanVisuals(
+  obstacles: readonly OceanHazard[], pickups: readonly OceanPickup[], distance: number, tick: number,
+): OceanVisual[] {
+  return [
+    ...obstacles.map((obstacle) => ({
+      kind: obstacle.kind, x: oceanObstacleX(obstacle, tick), depth: obstacle.distance - distance,
+      width: obstacle.width, length: obstacle.length,
+      currentDirection: obstacle.kind === 'current' ? obstacle.direction : undefined,
+      warning: distance >= obstacle.warningAt && obstacle.distance >= distance,
+    })),
+    ...pickups.map((pickup) => ({ kind: pickup.kind, x: pickup.x, depth: pickup.distance - distance })),
+  ]
 }
 
 export interface OceanFrame {

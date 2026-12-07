@@ -1,7 +1,7 @@
 import { fixedStep, oceanPhysics as physics, oceanSteering } from './config'
 import type { OceanInput, OceanRound } from './engine'
 
-const maxFrameDelta = physics.maxStepsPerFrame * fixedStep
+export const oceanFrameLimitMs = physics.maxStepsPerFrame * fixedStep * 1000
 const timeEpsilon = 1e-9
 
 export function createOceanLoop(
@@ -28,7 +28,7 @@ export function createOceanLoop(
     clearClock,
     frame(timestampMs: number, inputAtStep: (tick: number) => Readonly<OceanInput>) {
       const delta = lastTimestamp === undefined ? 0 : (timestampMs - lastTimestamp) / 1000
-      if (delta > maxFrameDelta + timeEpsilon) {
+      if (delta > oceanFrameLimitMs / 1000 + timeEpsilon) {
         clearClock()
         return false
       }

@@ -18,6 +18,7 @@ export interface GameModule {
   component: ComponentType<GameProps>
   clearSavedRound?: (storage: GameStorage) => void
   hasLevels: boolean
+  orientation?: 'landscape'
   category: string
   artwork?: string
   color?: 'amber' | 'green' | 'blue' | 'purple'

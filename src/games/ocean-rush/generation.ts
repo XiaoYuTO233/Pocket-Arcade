@@ -211,22 +211,38 @@ export function nextOceanSegment(generator: OceanGenerator): OceanSegment {
   return fallback
 }
 
-export function createOceanCourse(seed: number, onSegment?: (segment: OceanSegment) => void) {
-  const generator = createOceanGenerator(seed)
-  let obstacles: readonly OceanHazard[] = generator.tail.obstacles
-  let segments: readonly OceanSegment[] = [generator.tail]
-  onSegment?.(generator.tail)
+export interface OceanCourseState {
+  rng: number
+  ordinal: number
+  witness: OceanRouteState
+  segments: readonly OceanSegment[]
+  prunedAt: number
+}
+
+function unpassedHazards(obstacles: readonly OceanHazard[], distance: number) {
+  return obstacles.filter((item) => item.distance + item.length / 2 + playerHalfLength >= distance - 2)
+}
+
+export function createOceanCourse(seed: number, onSegment?: (segment: OceanSegment) => void, restored?: OceanCourseState) {
+  const generator: OceanGenerator = restored ? {
+    seed, rng: restored.rng, ordinal: restored.ordinal, witness: restored.witness, tail: restored.segments.at(-1)!,
+  } : createOceanGenerator(seed)
+  let segments = restored?.segments ?? [generator.tail]
+  let prunedAt = restored?.prunedAt ?? 0
+  let obstacles = unpassedHazards(segments.flatMap((segment) => segment.obstacles), prunedAt)
+  if (!restored) onSegment?.(generator.tail)
   return {
     get obstacles() { return obstacles },
     get segments() { return segments },
+    snapshot(): OceanCourseState {
+      return { rng: generator.rng, ordinal: generator.ordinal, witness: generator.witness, segments, prunedAt }
+    },
     update(distance: number) {
       while (generator.tail.end < distance + rules.lookahead) {
         const segment = nextOceanSegment(generator)
+        prunedAt = distance
         segments = [...segments.filter((item) => item.end >= distance - 2), segment]
-        obstacles = [
-          ...obstacles.filter((item) => item.distance + item.length / 2 + playerHalfLength >= distance - 2),
-          ...segment.obstacles,
-        ]
+        obstacles = [...unpassedHazards(obstacles, distance), ...segment.obstacles]
         onSegment?.(segment)
       }
       return obstacles
