@@ -61,3 +61,24 @@ export const oceanHitboxes = {
 } as const
 
 export const oceanSteering = { deadZone: 8, minFullAxis: 48, fullAxisWidthRatio: 0.12 } as const
+
+export const oceanGeneration = {
+  lookahead: 112,
+  visible: 72,
+  reactionSeconds: 0.6,
+  decisionTicks: 12,
+  ordinaryWarning: 1.35,
+  complexWarning: 1.75,
+  turnWarning: 2,
+  safetyMargin: 0.25,
+  corridorHalfWidth: 1.6,
+  candidateLimit: 8,
+  openingLength: 112,
+  lanes: [-12, -6, 0, 6, 12],
+  phases: [
+    { start: 0, length: 48, rows: [10, 24, 38], occupancy: 0.30, weights: [10, 65, 25, 0, 0] },
+    { start: 240, length: 48, rows: [10, 24, 38], occupancy: 0.45, weights: [20, 35, 25, 15, 5] },
+    { start: 700, length: 64, rows: [10, 24, 38, 52], occupancy: 0.60, weights: [22, 22, 24, 22, 10] },
+    { start: 1500, length: 64, rows: [10, 24, 38, 52], occupancy: 0.70, weights: [24, 14, 22, 25, 15] },
+  ],
+} as const

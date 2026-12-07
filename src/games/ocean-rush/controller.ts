@@ -5,7 +5,10 @@ import type { OceanInput, OceanObstacle, OceanRound } from './engine'
 const maxFrameDelta = physics.maxStepsPerFrame * fixedStep
 const timeEpsilon = 1e-9
 
-export function createOceanLoop(initial: OceanRound, obstacles: readonly OceanObstacle[]) {
+export function createOceanLoop(
+  initial: OceanRound,
+  obstacles: readonly OceanObstacle[] | ((round: OceanRound) => readonly OceanObstacle[]),
+) {
   let round = initial
   let previous = initial
   let lastTimestamp: number | undefined
@@ -35,7 +38,8 @@ export function createOceanLoop(initial: OceanRound, obstacles: readonly OceanOb
       for (let steps = 0; steps < physics.maxStepsPerFrame && round.health > 0
         && remainder + timeEpsilon >= fixedStep; steps++) {
         previous = round
-        round = stepOcean(round, inputAtStep(round.tick), obstacles)
+        const scene = typeof obstacles === 'function' ? obstacles(round) : obstacles
+        round = stepOcean(round, inputAtStep(round.tick), scene)
         remainder = Math.max(0, remainder - fixedStep)
       }
       if (round.health === 0) clearClock()

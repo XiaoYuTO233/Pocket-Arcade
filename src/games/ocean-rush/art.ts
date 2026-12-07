@@ -145,7 +145,10 @@ function paintRock(ctx: CanvasRenderingContext2D, width: number, height: number)
   ctx.restore()
 }
 
-export function paintObject(ctx: CanvasRenderingContext2D, kind: OceanObjectKind, scale: number, time: number, depth: number) {
+export function paintObject(
+  ctx: CanvasRenderingContext2D, kind: OceanObjectKind, scale: number, time: number,
+  width?: number, currentDirection = 1,
+) {
   ctx.save()
   ctx.scale(scale, scale)
   switch (kind) {
@@ -155,6 +158,10 @@ export function paintObject(ctx: CanvasRenderingContext2D, kind: OceanObjectKind
       paintRock(ctx, 1.6, 1.0)
       break
     case 'rocks':
+      if (width !== undefined) {
+        paintRock(ctx, width, width * .95)
+        break
+      }
       for (const [x, y, size] of [[-.35, -.52, 1.32], [-1.2, -.11, .98], [.88, .15, 1.14]]) {
         ctx.save()
         ctx.translate(x, y)
@@ -181,6 +188,7 @@ export function paintObject(ctx: CanvasRenderingContext2D, kind: OceanObjectKind
       ellipse(ctx, 1.08, -.21, .09, .138, '#b87951')
       break
     case 'current':
+      ctx.scale(currentDirection, 1)
       ellipse(ctx, 0, 0, 2.7, .62, 'rgba(192, 246, 216, .56)')
       for (const offset of [-1.65, -.18, 1.29]) {
         stroke(ctx, '#f0ffe2', .105, [offset, -.06, offset + .69, -.06, offset + .46, -.26])
@@ -192,10 +200,9 @@ export function paintObject(ctx: CanvasRenderingContext2D, kind: OceanObjectKind
   }
   ctx.restore()
 
-  if (depth >= 26 && (kind === 'buoy' || kind === 'driftwood' || kind === 'current')) paintWarning(ctx, kind)
 }
 
-function paintWarning(ctx: CanvasRenderingContext2D, kind: 'buoy' | 'driftwood' | 'current') {
+export function paintWarning(ctx: CanvasRenderingContext2D, kind: OceanObjectKind, currentDirection = 1) {
   // Warning symbols are fixed in CSS pixels and sit above the waterline.
   ctx.save()
   ctx.translate(0, -15)
@@ -205,9 +212,12 @@ function paintWarning(ctx: CanvasRenderingContext2D, kind: 'buoy' | 'driftwood' 
     ellipse(ctx, 0, .4, 1, .9, '#fff1a2')
   } else if (kind === 'driftwood') {
     stroke(ctx, '#fff1a2', 1.6, [-3.7, -1, 0, -4.7, 3.7, -1])
-  } else {
+  } else if (kind === 'current') {
+    ctx.scale(currentDirection, 1)
     stroke(ctx, '#c7ffca', 1.5, [-4, -2.8, 3, -2.8, 1, -4.8])
     stroke(ctx, '#c7ffca', 1.5, [3, -2.8, 1, -.8])
+  } else {
+    stroke(ctx, '#fff1a2', 1.5, [-4, 0, -1, -5, 1, -2.7, 3, -4, 5, 0, -4, 0])
   }
   ctx.restore()
 }

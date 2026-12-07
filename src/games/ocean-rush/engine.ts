@@ -103,6 +103,7 @@ function touchesObstacle(
   start: OceanRound,
   end: OceanRound,
   jumpVelocity: number,
+  margin: number,
 ) {
   const longitudinal = axisInterval(
     start.distance - obstacle.distance, end.distance - obstacle.distance, halfLength + obstacle.length / 2,
@@ -110,7 +111,7 @@ function touchesObstacle(
   if (!longitudinal || longitudinal.enter > 1 || longitudinal.leave < 0) return false
   const lateral = axisInterval(
     start.x - oceanObstacleX(obstacle, start.tick), end.x - oceanObstacleX(obstacle, end.tick),
-    halfWidth + obstacle.width / 2,
+    halfWidth + obstacle.width / 2 + margin,
   )
   if (!lateral) return false
   const enter = Math.max(0, longitudinal.enter, lateral.enter)
@@ -126,9 +127,22 @@ function touchesObstacle(
   ) < clearance
 }
 
-export function stepOcean(round: OceanRound, input: Readonly<OceanInput>, obstacles: readonly OceanObstacle[]): OceanRound {
+export interface OceanStepOptions {
+  /** Extra clearance used while replaying a candidate route. */
+  horizontalMargin?: number
+  /** Replays the same controls at the maximum supported forward speed. */
+  topSpeed?: boolean
+}
+
+export function stepOcean(
+  round: OceanRound,
+  input: Readonly<OceanInput>,
+  obstacles: readonly OceanObstacle[],
+  options?: OceanStepOptions,
+): OceanRound {
   if (round.health === 0) return round
   const tick = round.tick + 1
+  const margin = options?.horizontalMargin ?? 0
   let { activeBoostUntil, boostReadyAt } = round
   if (input.boost && round.tick >= boostReadyAt) {
     activeBoostUntil = round.tick + physics.activeBoostTicks
@@ -139,7 +153,7 @@ export function stepOcean(round: OceanRound, input: Readonly<OceanInput>, obstac
   for (const obstacle of obstacles) {
     if (obstacle.kind === 'current'
       && Math.abs(obstacle.distance - round.distance) <= obstacle.length / 2 + halfLength
-      && Math.abs(obstacle.x - round.x) <= obstacle.width / 2 + halfWidth
+      && Math.abs(obstacle.x - round.x) <= obstacle.width / 2 + halfWidth + margin
       && (!current || obstacle.id < current.id)) current = obstacle
   }
 
@@ -151,7 +165,8 @@ export function stepOcean(round: OceanRound, input: Readonly<OceanInput>, obstac
   const targetSpeed = Math.min(physics.maxSpeed, cruise + boost)
   const acceleration = round.speed > targetSpeed ? physics.forwardBraking
     : boost > 0 ? physics.boostAcceleration : physics.cruiseAcceleration
-  const speed = clamp(approach(round.speed, targetSpeed, acceleration * fixedStep), physics.minSpeed, physics.maxSpeed)
+  const speed = options?.topSpeed ? physics.maxSpeed
+    : clamp(approach(round.speed, targetSpeed, acceleration * fixedStep), physics.minSpeed, physics.maxSpeed)
 
   const jumping = input.jump && round.height === 0 && round.tick >= round.jumpReadyAt
   const verticalSpeed = jumping ? physics.jumpSpeed : round.verticalSpeed
@@ -185,7 +200,7 @@ export function stepOcean(round: OceanRound, input: Readonly<OceanInput>, obstac
   let hit: number | undefined
   for (const obstacle of obstacles) {
     if (obstacle.kind !== 'current' && (hit === undefined || obstacle.id < hit)
-      && !round.hitIds.includes(obstacle.id) && touchesObstacle(obstacle, round, next, verticalSpeed)) hit = obstacle.id
+      && !round.hitIds.includes(obstacle.id) && touchesObstacle(obstacle, round, next, verticalSpeed, margin)) hit = obstacle.id
   }
   if (hit === undefined) return next
   return {

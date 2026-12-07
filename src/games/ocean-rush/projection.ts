@@ -1,11 +1,11 @@
-import { oceanPhysics } from './config'
+import { oceanGeneration, oceanPhysics } from './config'
 
-export const viewDistance = 72
+export const viewDistance = oceanGeneration.visible
 export const waterWidth = oceanPhysics.waterWidth
 export const topSpeed = oceanPhysics.maxSpeed
 export const warningDistance = {
-  standard: topSpeed * 1.35,
-  complex: topSpeed * 1.75,
+  standard: topSpeed * oceanGeneration.ordinaryWarning,
+  complex: topSpeed * oceanGeneration.complexWarning,
 }
 
 export interface OceanCamera {

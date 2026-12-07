@@ -1,4 +1,4 @@
-import { paintCoast, paintObject, paintSurfer } from './art'
+import { paintCoast, paintObject, paintSurfer, paintWarning } from './art'
 import type { OceanObjectKind } from './art'
 import { oceanCamera, project, viewDistance, waterWidth } from './projection'
 import type { OceanCamera } from './projection'
@@ -7,6 +7,10 @@ export interface OceanVisual {
   kind: OceanObjectKind
   x: number
   depth: number
+  width?: number
+  length?: number
+  currentDirection?: -1 | 1
+  warning?: boolean
 }
 
 export interface OceanFrame {
@@ -143,13 +147,31 @@ export function createOceanRenderer(canvas: HTMLCanvasElement) {
       paintWater(ctx, camera, frame.distance)
 
       const visible = frame.objects
-        .filter((item) => item.depth >= 0 && item.depth <= viewDistance)
+        .filter((item) => item.depth >= -(item.length ?? 0) / 2 - .6 && item.depth <= viewDistance)
         .sort((a, b) => b.depth - a.depth)
+      for (const item of visible) {
+        if (item.kind !== 'current' || !item.width || !item.length) continue
+        const near = Math.max(0, item.depth - item.length / 2)
+        const far = item.depth + item.length / 2
+        const left = item.x - item.width / 2
+        const right = item.x + item.width / 2
+        const corners = [project(camera, left, far), project(camera, right, far),
+          project(camera, right, near), project(camera, left, near)]
+        ctx.beginPath()
+        ctx.moveTo(corners[0].x, corners[0].y)
+        for (const corner of corners.slice(1)) ctx.lineTo(corner.x, corner.y)
+        ctx.closePath()
+        ctx.fillStyle = 'rgba(171,250,214,.23)'
+        ctx.fill()
+        ctx.strokeStyle = 'rgba(236,255,220,.61)'
+        ctx.stroke()
+      }
       for (const item of visible) {
         const point = project(camera, item.x, item.depth)
         ctx.save()
         ctx.translate(point.x, point.y)
-        paintObject(ctx, item.kind, point.scale, frame.time, item.depth)
+        paintObject(ctx, item.kind, point.scale, frame.time, item.width, item.currentDirection)
+        if (item.warning) paintWarning(ctx, item.kind, item.currentDirection)
         ctx.restore()
       }
 

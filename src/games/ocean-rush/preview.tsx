@@ -3,30 +3,23 @@ import '@fontsource-variable/noto-sans-sc'
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ArrowUp, Compass, Maximize2, Pause, Play, RotateCw, Waves, Zap } from 'lucide-react'
-import { fixedStep, oceanHitboxes } from './config'
+import { fixedStep } from './config'
 import { bindOceanInput, createOceanLoop } from './controller'
 import { newOceanRound, oceanObstacleX, oceanScore } from './engine'
-import type { OceanObstacle, OceanRound } from './engine'
+import type { OceanRound } from './engine'
+import { createOceanCourse } from './generation'
 import { topSpeed, warningDistance } from './projection'
 import { createOceanRenderer } from './renderer'
 import type { OceanVisual } from './renderer'
 import './preview.css'
 
-const previewSeed = 42
-const practiceCourse: readonly OceanObstacle[] = [
-  { id: 1, kind: 'buoy', x: 0, distance: 42, ...oceanHitboxes.buoy },
-  { id: 2, kind: 'reef', x: -8, distance: 57, ...oceanHitboxes.reef },
-  { id: 3, kind: 'driftwood', x: 0, distance: 72, phase: 0, ...oceanHitboxes.driftwood },
-  { id: 4, kind: 'current', x: 6, distance: 92, direction: 1, ...oceanHitboxes.current },
-  { id: 5, kind: 'rocks', x: 0, distance: 108, ...oceanHitboxes.rocks },
-  { id: 6, kind: 'buoy', x: -5, distance: 134, ...oceanHitboxes.buoy },
-  { id: 7, kind: 'reef', x: 0, distance: 157, ...oceanHitboxes.reef },
-]
-
+const requestedSeed = new URLSearchParams(location.search).get('seed')
+const seedNumber = requestedSeed === null ? NaN : Number(requestedSeed)
+const previewSeed = Number.isInteger(seedNumber) && seedNumber >= 0 && seedNumber <= 0xffffffff ? seedNumber : 42
 const warningObjects: readonly OceanVisual[] = [
-  { kind: 'buoy', x: -8.4, depth: warningDistance.standard },
-  { kind: 'driftwood', x: 4.5, depth: warningDistance.complex },
-  { kind: 'current', x: 10.4, depth: warningDistance.complex },
+  { kind: 'buoy', x: -8.4, depth: warningDistance.standard, warning: true },
+  { kind: 'driftwood', x: 4.5, depth: warningDistance.complex, warning: true },
+  { kind: 'current', x: 10.4, depth: warningDistance.complex, warning: true },
   { kind: 'coin', x: -2, depth: 17 },
   { kind: 'coin', x: 0, depth: 23 },
   { kind: 'coin', x: 1.3, depth: 29 },
@@ -55,7 +48,8 @@ function OceanRushPreview() {
     if (!element || !jump.current || !boost.current) return
     const renderer = createOceanRenderer(element)
     if (!renderer) return
-    const loop = createOceanLoop(newOceanRound(previewSeed), practiceCourse)
+    let course = createOceanCourse(previewSeed)
+    const loop = createOceanLoop(newOceanRound(previewSeed), (round) => course.update(round.distance))
     const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
     const portrait = matchMedia('(orientation: portrait)')
     const listeners = new AbortController()
@@ -79,10 +73,14 @@ function OceanRushPreview() {
         jump: showWarning ? 0 : sample.height,
         hit: !showWarning && loop.round.tick < loop.round.invulnerableUntil,
         reducedMotion: reducedMotion.matches,
-        objects: showWarning ? warningObjects : practiceCourse.map((obstacle) => ({
+        objects: showWarning ? warningObjects : course.obstacles.map((obstacle) => ({
           kind: obstacle.kind,
           x: oceanObstacleX(obstacle, sample.tick),
           depth: obstacle.distance - sample.distance,
+          width: obstacle.width,
+          length: obstacle.length,
+          currentDirection: obstacle.kind === 'current' ? obstacle.direction : undefined,
+          warning: sample.distance >= obstacle.warningAt && obstacle.distance >= sample.distance,
         })),
       })
     }
@@ -114,6 +112,7 @@ function OceanRushPreview() {
         return
       }
       if (loop.round.health === 0) {
+        course = createOceanCourse(previewSeed)
         loop.reset(newOceanRound(previewSeed))
         publishHud()
       }
@@ -179,7 +178,7 @@ function OceanRushPreview() {
           {warning ? (
             <div><strong>预警视距</strong><span>普通 37.8 m · 复杂 49 m</span></div>
           ) : (
-            <div><strong>物理测试</strong><span>拖动海面或用 ← / → 转向</span></div>
+            <div><strong>种子 {previewSeed}</strong><span>拖动海面或用 ← / → 转向</span></div>
           )}
         </div>
         <div className="ocean-actions">
