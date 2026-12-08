@@ -28,14 +28,18 @@ function mockSession(storage = memoryStorage().storage, seed = 2) {
   let canPlay = true
   let nextSeed = seed
   let clearCount = 0
+  let steer = 0
   const session = createOceanSession({
     storage,
     playSound: () => {},
     requestFrame: (callback) => { pending.set(++last, callback); return last },
     cancelFrame: (id) => { pending.delete(id) },
     canPlay: () => canPlay,
-    takeInput: () => idleOceanInput,
-    clearInput: () => { clearCount++ },
+    takeInput: () => ({ ...idleOceanInput, steer }),
+    clearInput: () => {
+      steer = 0
+      clearCount++
+    },
     onView: () => {},
     onDraw: () => {},
     newSeed: () => nextSeed++,
@@ -48,7 +52,12 @@ function mockSession(storage = memoryStorage().storage, seed = 2) {
     for (const callback of callbacks) callback(now)
   }
 
-  return { session, frame, pending, setCanPlay: (next: boolean) => { canPlay = next }, get clearCount() { return clearCount } }
+  return {
+    session, frame, pending,
+    setCanPlay: (next: boolean) => { canPlay = next },
+    setSteer: (next: number) => { steer = next },
+    get clearCount() { return clearCount },
+  }
 }
 
 function runFrames(game: ReturnType<typeof mockSession>, count: number) {
@@ -82,7 +91,38 @@ test('a fresh start and every continue use a three-second countdown with frozen 
   assert.equal(game.session.view.round, frozen)
 })
 
-test('portrait, inactivity and a frame gap leave the run paused until a new countdown', () => {
+test('a brief foreground frame gap neither advances the round nor drops held steering', () => {
+  const game = mockSession()
+  game.session.startOrResume()
+  runFrames(game, 185)
+  game.setSteer(1)
+  runFrames(game, 6)
+  const before = game.session.view.round
+  const clearCount = game.clearCount
+
+  game.frame(133)
+  assert.equal(game.session.view.phase, 'playing')
+  assert.equal(game.session.view.round, before)
+  assert.equal(game.clearCount, clearCount)
+
+  runFrames(game, 3)
+  assert.ok(game.session.view.round.x > before.x)
+  assert.ok(game.session.view.round.lateralSpeed > before.lateralSpeed)
+})
+
+test('a brief foreground frame gap does not shorten the countdown', () => {
+  const game = mockSession()
+  game.session.startOrResume()
+  runFrames(game, 176)
+  game.frame(200)
+  assert.equal(game.session.view.phase, 'countdown')
+  assert.equal(game.session.view.countdown, 1)
+  assert.equal(game.session.view.round.tick, 0)
+  runFrames(game, 10)
+  assert.equal(game.session.view.phase, 'playing')
+})
+
+test('portrait, inactivity and a prolonged frame gap leave the run paused until a new countdown', () => {
   const game = mockSession()
   game.session.startOrResume()
   runFrames(game, 40)
@@ -97,7 +137,7 @@ test('portrait, inactivity and a frame gap leave the run paused until a new coun
   runFrames(game, 220)
   const tick = game.session.view.round.tick
   assert.ok(tick > 0)
-  game.frame(101)
+  game.frame(1000)
   assert.equal(game.session.view.phase, 'paused')
   assert.equal(game.session.view.round.tick, tick)
   assert.equal(game.pending.size, 0)

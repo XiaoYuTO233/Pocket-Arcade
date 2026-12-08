@@ -42,6 +42,7 @@ interface OceanSessionOptions {
 }
 
 const countdownMs = 3000
+const pauseAfterFrameGapMs = 1000
 const checkpointTicks = 5 * oceanPhysics.ticksPerSecond
 const hudTicks = oceanPhysics.ticksPerSecond / 10
 
@@ -115,13 +116,16 @@ export function createOceanSession(options: OceanSessionOptions) {
   function frame(timestamp: number) {
     frameId = undefined
     if (disposed || (phase !== 'playing' && phase !== 'countdown')) return
-    if (!canPlay() || (previousFrame !== undefined && timestamp - previousFrame > oceanFrameLimitMs + 0.000001)) {
+    const frameGap = previousFrame === undefined ? 0 : timestamp - previousFrame
+    if (!canPlay() || frameGap >= pauseAfterFrameGapMs) {
       suspend()
       return
     }
     previousFrame = timestamp
     if (phase === 'countdown') {
       countdownStart ??= timestamp
+      // Skip interrupted time just as the fixed-step loop does during play.
+      if (frameGap > oceanFrameLimitMs + 0.000001) countdownStart += frameGap
       const remaining = Math.ceil((countdownMs - (timestamp - countdownStart)) / 1000)
       if (remaining <= 0) {
         countdown = undefined
