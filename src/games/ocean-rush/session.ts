@@ -6,7 +6,8 @@ import { oceanSound, pulseTicks } from './effects'
 import type { OceanPulse } from './effects'
 import { newOceanRound } from './engine'
 import type { OceanInput, OceanRound } from './engine'
-import { clearSavedOceanRound, readOceanCheckpoint, saveOceanCheckpoint, settleOceanRound } from './storage'
+import { clearSavedOceanRound, readOceanCheckpoint, readOceanRecords, reserveOceanRound, saveOceanCheckpoint, settleOceanRound } from './storage'
+import type { OceanRecords } from './storage'
 import { createOceanWorld } from './world'
 import type { OceanEvent } from './world'
 
@@ -17,7 +18,7 @@ export interface OceanView {
   countdown: number | undefined
   round: OceanRound
   monster: ReturnType<typeof createOceanWorld>['monster']
-  best: number
+  records: OceanRecords
 }
 
 export interface OceanScene {
@@ -49,7 +50,8 @@ export function createOceanSession(options: OceanSessionOptions) {
   const saved = readOceanCheckpoint(storage)
   const initial = saved?.round ?? newOceanRound(newSeed())
   let phase: OceanPhase = saved ? 'paused' : 'ready'
-  let best = storage.getHighScore()
+  let records = readOceanRecords(storage)
+  let roundSeq = saved?.roundSeq
   let frameId: number | undefined
   let disposed = false
   let countdown: number | undefined
@@ -70,7 +72,7 @@ export function createOceanSession(options: OceanSessionOptions) {
   const loop = createOceanLoop(initial, (round, input) => world.step(round, input))
 
   function view(): OceanView {
-    return { phase, countdown, round: loop.round, monster: world.monster, best }
+    return { phase, countdown, round: loop.round, monster: world.monster, records }
   }
 
   function draw() {
@@ -87,7 +89,7 @@ export function createOceanSession(options: OceanSessionOptions) {
   }
 
   function checkpoint() {
-    saveOceanCheckpoint(storage, { round: loop.round, world: world.snapshot() })
+    if (roundSeq !== undefined) saveOceanCheckpoint(storage, { roundSeq, round: loop.round, world: world.snapshot() })
     lastSaveTick = loop.round.tick
     importantEvent = false
   }
@@ -136,7 +138,7 @@ export function createOceanSession(options: OceanSessionOptions) {
       loop.frame(timestamp, takeInput)
       if (loop.round.health === 0) {
         stopClock()
-        best = settleOceanRound(storage, loop.round)
+        if (roundSeq !== undefined) records = settleOceanRound(storage, roundSeq, loop.round)
         phase = 'finished'
         publish()
         return
@@ -152,6 +154,7 @@ export function createOceanSession(options: OceanSessionOptions) {
   function startOrResume() {
     if (disposed || !canPlay() || (phase !== 'ready' && phase !== 'paused')) return
     stopClock()
+    roundSeq ??= reserveOceanRound(storage)
     phase = 'countdown'
     countdown = 3
     checkpoint()
@@ -172,7 +175,8 @@ export function createOceanSession(options: OceanSessionOptions) {
     restart() {
       if (disposed) return
       stopClock()
-      clearSavedOceanRound(storage)
+      if (roundSeq !== undefined) clearSavedOceanRound(storage, roundSeq)
+      roundSeq = undefined
       const round = newOceanRound(newSeed())
       world = createOceanWorld(round.seed, feedback)
       loop.reset(round)

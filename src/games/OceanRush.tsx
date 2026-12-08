@@ -11,10 +11,11 @@ import { createOceanRenderer, oceanVisuals } from './ocean-rush/renderer'
 import { createOceanQuality } from './ocean-rush/quality'
 import { createOceanSession } from './ocean-rush/session'
 import type { OceanView } from './ocean-rush/session'
+import { initialOceanRecords } from './ocean-rush/storage'
 import './ocean-rush/ocean-rush.css'
 
 const landscapeQuery = '(orientation: landscape)'
-const initialView: OceanView = { phase: 'ready', countdown: undefined, round: newOceanRound(0), monster: newOceanMonster(), best: 0 }
+const initialView: OceanView = { phase: 'ready', countdown: undefined, round: newOceanRound(0), monster: newOceanMonster(), records: initialOceanRecords }
 const dangerText = {
   waiting: '', arrival: '海怪出现', chase: '海怪逼近',
   warning: '横向离开海怪的警戒带', lunge: '海怪冲刺', leave: '',
@@ -35,7 +36,7 @@ export function OceanRush({ game, storage, playSound, registerActiveRoundReset }
   const sessionRef = useRef<ReturnType<typeof createOceanSession>>(null)
   const [landscape, setLandscape] = useState(() => matchMedia(landscapeQuery).matches)
   const [view, setView] = useState(initialView)
-  const { phase, countdown, round, monster, best } = view
+  const { phase, countdown, round, monster, records } = view
   const playing = phase === 'playing'
   const active = landscape && playing
   const score = oceanScore(round)
@@ -167,7 +168,7 @@ export function OceanRush({ game, storage, playSound, registerActiveRoundReset }
               <>
                 <h1>本局结束</h1>
                 <p>滑行 {distance} 米 · {score} 分 · 金币 {round.coins}</p>
-                <p>用时 {Math.floor(round.tick * fixedStep)} 秒 · 最高分 {best}</p>
+                <p>用时 {Math.floor(round.tick * fixedStep)} 秒</p>
                 <button type="button" onClick={() => sessionRef.current?.restart()}><RotateCcw size={17} aria-hidden />再来一局</button>
               </>
             ) : phase === 'paused' ? (
@@ -183,6 +184,15 @@ export function OceanRush({ game, storage, playSound, registerActiveRoundReset }
                 <p>拖动水面或按方向键转向，空格跳跃，Shift 加速。</p>
                 <button type="button" onClick={start}><Play size={17} aria-hidden />开始游戏</button>
               </>
+            )}
+            {landscape && (phase === 'ready' || phase === 'finished') && (
+              <dl className="ocean-game__records" aria-label="无尽纪录">
+                <div><dt>最高分</dt><dd>{records.bestScore}</dd></div>
+                <div><dt>最远距离</dt><dd>{records.furthestDistanceM} m</dd></div>
+                <div><dt>累计局数</dt><dd>{records.completedRuns}</dd></div>
+                <div><dt>累计距离</dt><dd>{records.totalDistanceM} m</dd></div>
+                <div><dt>累计金币</dt><dd>{records.totalCoins}</dd></div>
+              </dl>
             )}
           </div>
         </div>

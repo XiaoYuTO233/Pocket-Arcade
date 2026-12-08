@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import type { GameStorage, JsonValue } from '../src/services/storage'
 import { idleOceanInput, newOceanRound, oceanScore } from '../src/games/ocean-rush/engine'
 import { createOceanSession } from '../src/games/ocean-rush/session'
-import { clearSavedOceanRound, readOceanCheckpoint, saveOceanCheckpoint } from '../src/games/ocean-rush/storage'
+import { clearSavedOceanRound, oceanStorageKeys, readOceanCheckpoint, readOceanRecords, reserveOceanRound, saveOceanCheckpoint, settleOceanRound } from '../src/games/ocean-rush/storage'
 import { createOceanWorld } from '../src/games/ocean-rush/world'
 
 function memoryStorage() {
@@ -115,7 +115,7 @@ test('five-second checkpoint, quit, reload and top reset preserve or clear the a
   const restored = mockSession(fake.storage, 41)
   assert.equal(restored.session.view.phase, 'paused')
   assert.deepEqual(restored.session.view.round, before)
-  assert.equal(restored.session.view.best, 880)
+  assert.equal(restored.session.view.records.bestScore, 880)
   restored.session.startOrResume()
   runFrames(restored, 40)
   const stale = [...restored.pending.values()]
@@ -143,7 +143,7 @@ test('a checkpoint restores random streams, moving pickups and a locked monster 
     round = world.step(round, { ...idleOceanInput, steer })
   }
   assert.equal(world.monster.phase, 'warning')
-  saveOceanCheckpoint(storage, { round, world: world.snapshot() })
+  saveOceanCheckpoint(storage, { roundSeq: reserveOceanRound(storage), round, world: world.snapshot() })
   const saved = readOceanCheckpoint(storage)
   assert.ok(saved)
   assert.deepEqual(saved.round, round)
@@ -165,7 +165,7 @@ test('a damaged or unsupported save recovers to the start and leaves the high sc
   storage.saveHighScore(123)
   const world = createOceanWorld(3)
   const round = newOceanRound(3)
-  saveOceanCheckpoint(storage, { round, world: world.snapshot() })
+  saveOceanCheckpoint(storage, { roundSeq: reserveOceanRound(storage), round, world: world.snapshot() })
   const valid = storage.getSetting('endless.round', null as JsonValue)
   assert.ok(valid && typeof valid === 'object' && !Array.isArray(valid))
   for (const invalid of [
@@ -190,6 +190,9 @@ test('ending a run saves its score, the end-screen restart clears the run, and i
   assert.equal(view.phase, 'finished')
   assert.equal(view.round.health, 0)
   assert.equal(oceanScore(view.round), storage.getHighScore())
+  assert.equal(view.records.completedRuns, 1)
+  assert.equal(view.records.furthestDistanceM, Math.floor(view.round.distance))
+  assert.equal(view.records.totalCoins, view.round.coins)
   assert.equal(storage.getSetting('endless.round', null), null)
   game.session.restart()
   assert.equal(game.session.view.phase, 'ready')
@@ -197,7 +200,67 @@ test('ending a run saves its score, the end-screen restart clears the run, and i
   assert.notEqual(game.session.view.round.seed, view.round.seed)
   const score = storage.getHighScore() + 12
   storage.setSetting('endless.round', { version: 1, mode: 'endless', configVersion: 1, phase: 'terminal', score })
-  assert.equal(mockSession(storage).session.view.best, score)
-  assert.equal(mockSession(storage).session.view.best, score)
+  assert.equal(mockSession(storage).session.view.records.bestScore, score)
+  assert.equal(mockSession(storage).session.view.records.bestScore, score)
   assert.equal(storage.getSetting('endless.round', null), null)
+})
+
+test('legacy active checkpoints acquire a stable round number without changing their contents', () => {
+  const { storage } = memoryStorage()
+  const round = newOceanRound(8)
+  const world = createOceanWorld(8).snapshot()
+  storage.setSetting('endless.round', { version: 1, mode: 'endless', configVersion: 1, phase: 'active', round, world } as unknown as JsonValue)
+  const first = readOceanCheckpoint(storage)
+  assert.deepEqual(first, { roundSeq: 1, round, world })
+  assert.deepEqual(readOceanCheckpoint(storage), first)
+  assert.equal(reserveOceanRound(storage), 2)
+})
+
+test('terminal replay finishes interrupted writes and never credits a round twice', () => {
+  const { storage } = memoryStorage()
+  const roundSeq = reserveOceanRound(storage)
+  const terminal = {
+    version: 1, mode: 'endless', configVersion: 1, phase: 'terminal', roundSeq,
+    finish: { ticks: 2400, distance: 120.5, coins: 4, reason: 'health-depleted' },
+  }
+  storage.setSetting('endless.round', terminal)
+  assert.equal(readOceanCheckpoint(storage), undefined)
+  const settled = readOceanRecords(storage)
+  assert.deepEqual(settled, {
+    version: 1, nextRoundSeq: 2, lastSettledRound: 1,
+    bestScore: oceanScore(terminal.finish), furthestDistanceM: 120,
+    completedRuns: 1, totalDistanceM: 120, totalCoins: 4,
+  })
+  storage.setSetting('endless.round', terminal)
+  assert.equal(readOceanCheckpoint(storage), undefined)
+  assert.deepEqual(readOceanRecords(storage), settled)
+  assert.equal(storage.getHighScore(), settled.bestScore)
+  assert.equal(storage.getSetting('endless.round', null), null)
+})
+
+test('an old round cannot overwrite, clear or settle over a newer checkpoint', () => {
+  const { storage } = memoryStorage()
+  const old = { roundSeq: reserveOceanRound(storage), round: newOceanRound(1), world: createOceanWorld(1).snapshot() }
+  const next = { roundSeq: reserveOceanRound(storage), round: newOceanRound(2), world: createOceanWorld(2).snapshot() }
+  saveOceanCheckpoint(storage, next)
+  saveOceanCheckpoint(storage, old)
+  clearSavedOceanRound(storage, old.roundSeq)
+  settleOceanRound(storage, old.roundSeq, { ...old.round, health: 0, tick: 1 })
+  assert.deepEqual(readOceanCheckpoint(storage), next)
+  assert.equal(readOceanRecords(storage).completedRuns, 0)
+})
+
+test('endless play and reset isolate the reserved storage keys for each future mode', () => {
+  const { storage } = memoryStorage()
+  for (const mode of ['time-trial', 'zigzag'] as const) {
+    storage.setSetting(oceanStorageKeys[mode].round, { mode, tick: 100 })
+    storage.setSetting(oceanStorageKeys[mode].records, { mode, best: 7 })
+  }
+  const { session } = mockSession(storage)
+  session.startOrResume()
+  session.restart()
+  for (const mode of ['time-trial', 'zigzag'] as const) {
+    assert.deepEqual(storage.getSetting(oceanStorageKeys[mode].round, null), { mode, tick: 100 })
+    assert.deepEqual(storage.getSetting(oceanStorageKeys[mode].records, null), { mode, best: 7 })
+  }
 })

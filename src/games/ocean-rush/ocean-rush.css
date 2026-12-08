@@ -141,3 +141,15 @@
   .app-shell--ocean .restart-button span { display: none; }
   .ocean-game__panel > svg { width: 23px; height: 23px; }
 }
+
+.ocean-game__records {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 13px;
+  margin: 0;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ocean-game__records dd { margin: 0; font-weight: 800; }

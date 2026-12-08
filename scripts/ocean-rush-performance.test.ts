@@ -4,7 +4,7 @@ import type { GameStorage, JsonValue } from '../src/services/storage'
 import { createOceanLoop } from '../src/games/ocean-rush/controller'
 import { keepOceanHitIds, newOceanRound } from '../src/games/ocean-rush/engine'
 import { createOceanQuality } from '../src/games/ocean-rush/quality'
-import { readOceanCheckpoint, saveOceanCheckpoint } from '../src/games/ocean-rush/storage'
+import { readOceanCheckpoint, reserveOceanRound, saveOceanCheckpoint } from '../src/games/ocean-rush/storage'
 import { createOceanWorld } from '../src/games/ocean-rush/world'
 import type { OceanEvent } from '../src/games/ocean-rush/world'
 import { createOceanPilot } from './ocean-rush-pilot'
@@ -84,12 +84,13 @@ test('twelve seeded runs measure 15-minute retention, collisions and checkpoint 
     }
     let world = createOceanWorld(seed, observe)
     let round = newOceanRound(seed)
-    let stored: JsonValue = null
+    const stored = new Map<string, JsonValue>()
     const storage: GameStorage = {
       getHighScore: () => 0, saveHighScore: (n) => n, getCompletedLevels: () => [], completeLevel: () => [],
-      getSetting: (_key, fallback) => JSON.parse(JSON.stringify(stored ?? fallback)),
-      setSetting: (_key, value) => { stored = value },
+      getSetting: (key, fallback) => structuredClone(stored.get(key) ?? fallback) as typeof fallback,
+      setSetting: (key, value) => { stored.set(key, structuredClone(value)) },
     }
+    const roundSeq = reserveOceanRound(storage)
     while (round.health > 0 && round.tick < maxTicks) {
       round = world.step(round, pilot(round, world))
       if (round.health === 0 || round.tick % 120 === 0) {
@@ -100,11 +101,11 @@ test('twelve seeded runs measure 15-minute retention, collisions and checkpoint 
       }
       if (round.health > 0 && round.tick % 36000 === 0) {
         const snapshot = world.snapshot()
-        saveOceanCheckpoint(storage, { round, world: snapshot })
-        peak.snapshotBytes = Math.max(peak.snapshotBytes, new TextEncoder().encode(JSON.stringify(stored)).length)
+        saveOceanCheckpoint(storage, { roundSeq, round, world: snapshot })
+        peak.snapshotBytes = Math.max(peak.snapshotBytes, new TextEncoder().encode(JSON.stringify(stored.get('endless.round'))).length)
         const saved = readOceanCheckpoint(storage)
         assert.ok(saved, `seed ${seed}, tick ${round.tick}`)
-        assert.deepEqual(saved, { round, world: snapshot })
+        assert.deepEqual(saved, { roundSeq, round, world: snapshot })
         world = createOceanWorld(saved.round.seed, observe, saved.world)
         round = saved.round
       }

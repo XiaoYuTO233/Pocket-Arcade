@@ -8,13 +8,43 @@ import type { OceanMonster } from './monster'
 import type { OceanPickup } from './rewards'
 import type { OceanWorldState } from './world'
 
-const roundKey = 'endless.round'
+export const oceanStorageKeys = {
+  endless: { round: 'endless.round', records: 'endless.records' },
+  'time-trial': { round: 'time-trial.round', records: 'time-trial.records' },
+  zigzag: { round: 'zigzag.round', records: 'zigzag.records' },
+} as const
+
+const { round: roundKey, records: recordsKey } = oceanStorageKeys.endless
 const version = { version: 1, mode: 'endless', configVersion: 1 } as const
 const maxCheckpointBytes = 64 * 1024
 const channelEdge = physics.waterWidth / 2
 const maxAdvance = physics.maxSpeed * fixedStep
 
+export interface OceanRecords {
+  version: 1
+  nextRoundSeq: number
+  lastSettledRound: number
+  bestScore: number
+  furthestDistanceM: number
+  completedRuns: number
+  totalDistanceM: number
+  totalCoins: number
+}
+
+export const initialOceanRecords: OceanRecords = {
+  version: 1, nextRoundSeq: 1, lastSettledRound: 0, bestScore: 0,
+  furthestDistanceM: 0, completedRuns: 0, totalDistanceM: 0, totalCoins: 0,
+}
+
+interface OceanFinish {
+  ticks: number
+  distance: number
+  coins: number
+  reason: 'health-depleted'
+}
+
 export interface OceanCheckpoint {
+  roundSeq: number
   round: OceanRound
   world: OceanWorldState
 }
@@ -110,36 +140,113 @@ function validWorld(value: unknown, round: OceanRound): value is OceanWorldState
     && new Set(pickups.map((pickup) => pickup.id)).size === pickups.length
 }
 
-export function clearSavedOceanRound(storage: GameStorage) {
-  storage.setSetting(roundKey, null)
+export function readOceanRecords(storage: GameStorage): OceanRecords {
+  const entry = storage.getSetting(recordsKey, null as JsonValue)
+  const saved = record(entry) && entry.version === 1
+    && integerBetween(entry.lastSettledRound)
+    && integerBetween(entry.nextRoundSeq, entry.lastSettledRound + 1)
+    && integerBetween(entry.bestScore) && integerBetween(entry.furthestDistanceM)
+    && integerBetween(entry.completedRuns, 0, entry.lastSettledRound)
+    && integerBetween(entry.totalDistanceM, entry.furthestDistanceM) && integerBetween(entry.totalCoins)
+    ? entry as unknown as OceanRecords
+    : initialOceanRecords
+  return { ...saved, bestScore: Math.max(saved.bestScore, Math.floor(storage.getHighScore())) }
+}
+
+function writeOceanRecords(storage: GameStorage, records: OceanRecords) {
+  storage.setSetting(recordsKey, { ...records })
+}
+
+export function reserveOceanRound(storage: GameStorage) {
+  const records = readOceanRecords(storage)
+  writeOceanRecords(storage, { ...records, nextRoundSeq: records.nextRoundSeq + 1 })
+  return records.nextRoundSeq
+}
+
+function currentCheckpoint(storage: GameStorage) {
+  const entry = storage.getSetting(roundKey, null as JsonValue)
+  return record(entry) && entry.version === version.version && entry.mode === version.mode
+    && entry.configVersion === version.configVersion ? entry : undefined
+}
+
+export function clearSavedOceanRound(storage: GameStorage, roundSeq?: number) {
+  if (roundSeq === undefined || currentCheckpoint(storage)?.roundSeq === roundSeq) storage.setSetting(roundKey, null)
+}
+
+function validFinish(value: unknown): value is OceanFinish {
+  return record(value) && value.reason === 'health-depleted' && integerBetween(value.ticks, 1)
+    && numberBetween(value.distance, 0, value.ticks * maxAdvance + .001)
+    && integerBetween(value.coins, 0, Math.floor(Number.MAX_SAFE_INTEGER / physics.coinsScore))
+    && integerBetween(oceanScore({ distance: value.distance, coins: value.coins }))
+}
+
+function settleFinish(storage: GameStorage, roundSeq: number, finish: OceanFinish) {
+  let records = readOceanRecords(storage)
+  if (roundSeq > records.lastSettledRound) {
+    const distance = Math.floor(finish.distance)
+    records = {
+      ...records,
+      nextRoundSeq: Math.max(records.nextRoundSeq, roundSeq + 1),
+      lastSettledRound: roundSeq,
+      bestScore: Math.max(records.bestScore, oceanScore(finish)),
+      furthestDistanceM: Math.max(records.furthestDistanceM, distance),
+      completedRuns: records.completedRuns + 1,
+      totalDistanceM: Math.min(Number.MAX_SAFE_INTEGER, records.totalDistanceM + distance),
+      totalCoins: Math.min(Number.MAX_SAFE_INTEGER, records.totalCoins + finish.coins),
+    }
+    writeOceanRecords(storage, records)
+  }
+  storage.saveHighScore(records.bestScore)
+  clearSavedOceanRound(storage, roundSeq)
+  return records
 }
 
 export function readOceanCheckpoint(storage: GameStorage): OceanCheckpoint | undefined {
-  const entry = storage.getSetting(roundKey, null as JsonValue)
-  if (!record(entry) || entry.version !== version.version || entry.mode !== version.mode || entry.configVersion !== version.configVersion) {
-    if (entry !== null) clearSavedOceanRound(storage)
-    return undefined
+  const entry = currentCheckpoint(storage)
+  const roundSeq = entry?.roundSeq
+  if (entry?.phase === 'terminal') {
+    if (integerBetween(roundSeq, 1, Number.MAX_SAFE_INTEGER - 1) && validFinish(entry.finish)) {
+      settleFinish(storage, roundSeq, entry.finish)
+      return undefined
+    }
+    if (roundSeq === undefined && integerBetween(entry.score)) storage.saveHighScore(entry.score)
   }
-  if (entry.phase === 'terminal' && integerBetween(entry.score)) storage.saveHighScore(entry.score)
-  if (entry.phase === 'active' && validRound(entry.round) && validWorld(entry.world, entry.round)) {
-    return { round: entry.round, world: entry.world }
+  if (entry?.phase === 'active' && validRound(entry.round) && validWorld(entry.world, entry.round)) {
+    if (roundSeq === undefined) {
+      const checkpoint = { roundSeq: reserveOceanRound(storage), round: entry.round, world: entry.world }
+      saveOceanCheckpoint(storage, checkpoint)
+      return checkpoint
+    }
+    const records = readOceanRecords(storage)
+    if (integerBetween(roundSeq, records.lastSettledRound + 1, records.nextRoundSeq - 1)) {
+      return { roundSeq, round: entry.round, world: entry.world }
+    }
   }
-  clearSavedOceanRound(storage)
+  if (storage.getSetting(roundKey, null as JsonValue) !== null) clearSavedOceanRound(storage)
   return undefined
 }
 
-export function saveOceanCheckpoint(storage: GameStorage, { round, world }: OceanCheckpoint) {
+export function saveOceanCheckpoint(storage: GameStorage, { roundSeq, round, world }: OceanCheckpoint) {
+  const records = readOceanRecords(storage)
+  const current = currentCheckpoint(storage)
+  if (roundSeq <= records.lastSettledRound || roundSeq >= records.nextRoundSeq
+    || (integerBetween(current?.roundSeq, 1) && current.roundSeq > roundSeq)
+    || (current?.roundSeq === roundSeq && (current.phase === 'terminal'
+      || (record(current.round) && integerBetween(current.round.tick, round.tick + 1))))) return
   const hitIds = keepOceanHitIds(round.hitIds, world.course.segments.flatMap(({ obstacles }) => obstacles), world.monster.serial)
   const activeRound = { ...round, hitIds }
-  const entry = { ...version, phase: 'active', round: activeRound, world }
+  const entry = { ...version, phase: 'active', roundSeq, round: activeRound, world }
   if (new TextEncoder().encode(JSON.stringify(entry)).length > maxCheckpointBytes) return
   storage.setSetting(roundKey, entry as unknown as JsonValue)
 }
 
-export function settleOceanRound(storage: GameStorage, round: OceanRound) {
-  const score = oceanScore(round)
-  storage.setSetting(roundKey, { ...version, phase: 'terminal', score })
-  const best = storage.saveHighScore(score)
-  clearSavedOceanRound(storage)
-  return best
+export function settleOceanRound(storage: GameStorage, roundSeq: number, round: OceanRound): OceanRecords {
+  const records = readOceanRecords(storage)
+  const current = currentCheckpoint(storage)
+  if (round.health !== 0 || roundSeq <= records.lastSettledRound || roundSeq >= records.nextRoundSeq
+    || (integerBetween(current?.roundSeq, 1) && current.roundSeq > roundSeq)) return records
+  const finish: OceanFinish = { ticks: round.tick, distance: round.distance, coins: round.coins, reason: 'health-depleted' }
+  if (!validFinish(finish)) return records
+  storage.setSetting(roundKey, { ...version, phase: 'terminal', roundSeq, finish: { ...finish } })
+  return settleFinish(storage, roundSeq, finish)
 }

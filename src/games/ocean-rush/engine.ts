@@ -70,7 +70,7 @@ export function newOceanRound(seed: number): OceanRound {
   }
 }
 
-export function oceanScore(round: OceanRound) {
+export function oceanScore(round: Pick<OceanRound, 'distance' | 'coins'>) {
   return Math.floor(round.distance) + round.coins * physics.coinsScore
 }
 
