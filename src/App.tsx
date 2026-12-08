@@ -31,6 +31,8 @@ export function App() {
   const game = gameRegistry.find((module) => gameHash(module.id) === gameRoute)
   const gameId = game?.id
   const isFirefly = gameId === 'lane-defense'
+  const isOcean = gameId === 'ocean-rush'
+  const landscape = game?.orientation === 'landscape'
   const storage = useMemo(() => gameId ? StorageService.forGame(gameId) : null, [gameId])
   const Game = game?.component
   const main = useRef<HTMLElement>(null)
@@ -60,10 +62,10 @@ export function App() {
 
   useEffect(() => {
     if (Capacitor.getPlatform() !== 'android') return
-    void AppOrientation.setLandscape({ landscape: isFirefly }).catch((error: unknown) => {
+    void AppOrientation.setLandscape({ landscape }).catch((error: unknown) => {
       console.error('Failed to set the app orientation', error)
     })
-  }, [isFirefly])
+  }, [landscape])
 
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return
@@ -103,7 +105,7 @@ export function App() {
   }
 
   return (
-    <div className={isFirefly ? 'app-shell app-shell--firefly select-none' : 'app-shell overscroll-none select-none'}>
+    <div className={`app-shell select-none ${isFirefly ? 'app-shell--firefly' : isOcean ? 'app-shell--ocean' : 'overscroll-none'}`}>
       <AppHeader
         inGame={Boolean(game)}
         backLabel={isSudokuTechniques ? '返回选关' : '返回大厅'}

@@ -42,5 +42,7 @@ jobs:
       - name: Test Firefly Watch
         if: ${{ hashFiles('scripts/lane-defense.test.ts') != '' }}
         run: npm run verify:lane-defense
+      - name: Test Ocean Rush
+        run: npm run verify:ocean-rush
       - name: Type-check and build
         run: npm run build

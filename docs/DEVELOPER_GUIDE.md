@@ -153,6 +153,7 @@ npm run dev
 | 开心消消乐 | `happy-match` | [关卡、连消特效、动画与存档](games/happy-match.md) |
 | 火山小跑龙 | `volcano-runner` | [跑酷物理、原创绘制、续局与校验](games/volcano-runner.md) |
 | 萤火守夜 | `lane-defense` | [关卡、敌我单位、道具、地图与横屏开发](games/lane-defense.md) |
+| 海上疾行 | `ocean-rush` | [冲浪物理、随机水道、横屏布局与续局纪录](games/ocean-rush.md) |
 
 ## Android 打包和离线验证
 

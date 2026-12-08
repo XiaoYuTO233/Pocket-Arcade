@@ -1,0 +1,202 @@
+.app-shell--ocean {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+.app-shell--ocean .shell {
+  width: 100%;
+  padding-inline: max(.75rem, env(safe-area-inset-left)) max(.75rem, env(safe-area-inset-right));
+}
+
+.app-shell--ocean .header-inner { min-height: 2.875rem; }
+.app-shell--ocean .main-content {
+  min-height: 0;
+  padding: 0;
+}
+
+.ocean-game {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+  isolation: isolate;
+  background: #096c91;
+  color: #f1fcf5;
+  touch-action: none;
+  --ocean-left: max(12px, env(safe-area-inset-left));
+  --ocean-right: max(12px, env(safe-area-inset-right));
+  --ocean-bottom: max(10px, env(safe-area-inset-bottom));
+}
+
+.ocean-game [hidden] { display: none; }
+
+.ocean-game canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  outline: none;
+  touch-action: none;
+}
+
+.ocean-game__hud,
+.ocean-game__effects,
+.ocean-game__controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ocean-game__hud {
+  position: absolute;
+  inset: 9px var(--ocean-right) auto var(--ocean-left);
+  justify-content: center;
+  flex-wrap: wrap;
+  pointer-events: none;
+}
+
+.ocean-game__hud span,
+.ocean-game__effects span,
+.ocean-game__danger {
+  padding: 4px 9px;
+  border: 1px solid #a4e9eb67;
+  border-radius: 7px;
+  background: #082f47ea;
+  font-size: clamp(11px, 2.2dvh, 14px);
+  font-variant-numeric: tabular-nums;
+}
+
+.ocean-game__hud strong { color: #e3fba2; }
+
+.ocean-game__deck {
+  position: absolute;
+  inset: auto var(--ocean-right) var(--ocean-bottom) var(--ocean-left);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.ocean-game__effects { flex-wrap: wrap; }
+
+.ocean-game__danger { color: #ffe1a6; }
+
+.ocean-game__controls {
+  pointer-events: auto;
+  white-space: nowrap;
+}
+
+.ocean-game button {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 5px 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid #9bede886;
+  border-radius: 9px;
+  background: #082f47f3;
+  color: #f1fcf5;
+  font-size: 13px;
+  font-weight: 700;
+  touch-action: none;
+}
+
+.ocean-game button:disabled { opacity: .68; cursor: default; }
+
+.ocean-game__overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 9px var(--ocean-right) var(--ocean-bottom) var(--ocean-left);
+  background: #052f4950;
+}
+
+.ocean-game__panel {
+  display: grid;
+  justify-items: center;
+  gap: clamp(5px, 1.5dvh, 12px);
+  max-width: 100%;
+  padding: clamp(12px, 3dvh, 22px) clamp(15px, 4vw, 32px);
+  border: 1px solid #8edaddb5;
+  border-radius: 16px;
+  background: #082e48f3;
+  box-shadow: 0 8px 26px #05283e55;
+  text-align: center;
+}
+
+:root[data-theme="light"] .ocean-game__panel {
+  background: #effff5;
+  color: #0a354a;
+}
+
+.ocean-game__panel h1 { font-size: clamp(20px, 5.5dvh, 32px); font-weight: 800; line-height: 1.2; }
+.ocean-game__panel h1 small { font-size: .54em; }
+.ocean-game__panel p { font-size: clamp(12px, 2.6dvh, 16px); }
+.ocean-game__panel button { background: #c9f18d; color: #123845; padding-inline: 18px; }
+.ocean-game__countdown { font-size: clamp(44px, 16dvh, 100px); font-weight: 800; line-height: 1; }
+
+.ocean-game__records {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 13px;
+  margin: 0;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ocean-game__records dd { margin: 0; font-weight: 800; }
+
+@media (orientation: landscape) and (max-height: 410px) {
+  .app-shell--ocean .restart-button span { display: none; }
+  .ocean-game__panel > svg { width: 23px; height: 23px; }
+}
+
+@media (orientation: landscape) and (max-height: 330px) {
+  .ocean-game__panel { gap: 4px; padding-block: 8px; }
+  .ocean-game__panel > svg { display: none; }
+  .ocean-game__controls button { padding-inline: 7px; gap: 4px; }
+  .ocean-game__records { gap: 4px 8px; }
+}
+
+.ocean-game__actions {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ocean-game__actions button + button,
+.ocean-game__mode-picker > button {
+  border-color: currentColor;
+  background: transparent;
+  color: inherit;
+}
+
+.ocean-game__mode-picker {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+}
+
+.ocean-game__mode-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.ocean-game__mode-grid button {
+  display: grid;
+  gap: 2px;
+  padding: 4px 8px;
+  line-height: 1.2;
+}
+
+.ocean-game__mode-grid button span { font-size: 11px; }
+.ocean-game__mode-grid button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px #216e70; }

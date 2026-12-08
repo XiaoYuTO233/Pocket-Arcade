@@ -1,10 +1,10 @@
 # 口袋街机 Pocket Arcade
 
-基于 React、Vite、TypeScript、Tailwind CSS 与 Capacitor 的离线 Android 小游戏合集。包含大厅、全局主题和音效设置、统一导航，以及可玩的 2048 无限撤销版、数独闯关、俄罗斯方块、贪吃蛇、数字华容道、开心消消乐、火山小跑龙和萤火守夜。
+基于 React、Vite、TypeScript、Tailwind CSS 与 Capacitor 的离线 Android 小游戏合集。包含大厅、全局主题和音效设置、统一导航，以及可玩的 2048 无限撤销版、数独闯关、俄罗斯方块、贪吃蛇、数字华容道、开心消消乐、火山小跑龙、萤火守夜和海上疾行。
 
-游戏安装包、项目结构和新游戏接入示例均可在仓库中查看。 [正式 APK](pocket-arcade-release.apk) · [调试 APK](pocket-arcade-debug.apk) · [SHA-256 校验值](SHA256SUMS) · [开发者指引](docs/DEVELOPER_GUIDE.md)
+游戏安装包、项目结构和新游戏接入示例均可在仓库中查看。 [签名预发布 APK](pocket-arcade-release.apk) · [调试 APK](pocket-arcade-debug.apk) · [SHA-256 校验值](SHA256SUMS) · [开发者指引](docs/DEVELOPER_GUIDE.md)
 
-正式与调试 APK 的版本均为 **0.5.0**（Android `versionCode` 为 `7`）。正式包延续原签名与轮换后签名的签名历史，可用于覆盖已安装的兼容版本并保留存档。日常安装使用正式 APK。
+签名预发布 APK 为 **0.6.0-rc.1**（Android `versionCode` 为 `8`），沿用正式安装包的应用 ID 与签名历史。仓库中的历史调试 APK 为 **0.5.0**（`versionCode` 为 `7`）。稳定版可在 [GitHub Releases](https://github.com/XiaoYuTO233/Pocket-Arcade/releases) 获取。
 
 ## 2048 无限撤销版
 
@@ -72,6 +72,14 @@
 
 [萤火守夜开发文档](docs/games/lane-defense.md)
 
+## 海上疾行
+
+横屏冲浪。无尽模式可避开礁石、收集道具并躲开海怪。在「切换模式」选择港湾或防波堤计时赛，或在之字形模式挑战连续通过检查门。拖动水面或使用方向键转向，触屏点「跳跃」「加速」，键盘用空格和 Shift。
+
+退出或切到后台会保存本局，回到游戏后可继续。无尽显示最高分、最远距离和累计表现。计时赛按赛道保存最佳用时，之字形保存最长连过数。每条赛道的续局互相独立。游戏与卡面资源随应用打包。从 0.6.0-rc.1 的大厅进入海上疾行。
+
+[海上疾行开发文档](docs/games/ocean-rush.md)
+
 ## 本地开发
 
 使用 Node.js 20.19+ 或 22.12+。
@@ -93,7 +101,7 @@ npm ci
 npm run android:apk
 ```
 
-调试 APK 生成于 `android/app/build/outputs/apk/debug/app-debug.apk`。首次构建需要下载 npm 和 Gradle 依赖，应用运行时使用 APK 内的资源。应用默认竖屏，进入萤火守夜切换横屏。系统返回键在游戏页返回大厅。
+调试 APK 生成于 `android/app/build/outputs/apk/debug/app-debug.apk`。首次构建需要下载 npm 和 Gradle 依赖，应用运行时使用 APK 内的资源。应用默认竖屏，进入萤火守夜或海上疾行切换横屏。系统返回键在游戏页返回大厅。
 
 调试包使用旧签名：通过环境变量提供 `POCKET_ARCADE_KEYSTORE`（PKCS#12 文件路径）、`POCKET_ARCADE_STORE_PASSWORD`、`POCKET_ARCADE_KEY_ALIAS` 和 `POCKET_ARCADE_KEY_PASSWORD`。未提供时使用本机默认调试签名。正式包另外需要 `POCKET_ARCADE_RELEASE_KEYSTORE`、`POCKET_ARCADE_RELEASE_STORE_PASSWORD`、`POCKET_ARCADE_RELEASE_KEY_ALIAS` 和 `POCKET_ARCADE_RELEASE_KEY_PASSWORD`；运行 `npm run android:release` 会用新旧密钥和 `signing/lineage.bin` 签名并验证 `android/app/build/outputs/apk/release/app-release.apk`。需要配置 `ANDROID_HOME` 或 `APKSIGNER`。旧设备会按 Android 的签名轮换兼容机制验证旧签名；迁移到新签名的设备可能无法再覆盖安装仅使用旧签名的调试包。密钥和密码不要提交到仓库。
 
@@ -110,7 +118,7 @@ src/
 │   ├── registry.ts     # 游戏注册表
 │   └── *.tsx           # 游戏组件与共用占位页
 ├── services/           # 本地存储、音效合成、导航
-└── assets/             # 本地像素插图
+└── assets/             # 本地插图
 android/                # Capacitor Android 工程
 public/licenses/        # 随应用分发的依赖许可
 ```
