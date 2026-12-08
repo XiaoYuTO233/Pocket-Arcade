@@ -1,10 +1,10 @@
 # 口袋街机 Pocket Arcade
 
-基于 React、Vite、TypeScript、Tailwind CSS 与 Capacitor 的离线 Android 小游戏合集。包含大厅、全局主题和音效设置、统一导航，以及可玩的 2048 无限撤销版、数独闯关、俄罗斯方块、贪吃蛇、数字华容道、开心消消乐、火山小跑龙和萤火守夜。
+基于 React、Vite、TypeScript、Tailwind CSS 与 Capacitor 的离线 Android 小游戏合集。包含大厅、全局主题和音效设置、统一导航，以及可玩的 2048 无限撤销版、数独闯关、俄罗斯方块、贪吃蛇、数字华容道、开心消消乐、火山小跑龙、萤火守夜和海上疾行。
 
-游戏安装包、项目结构和新游戏接入示例均可在仓库中查看。 [正式 APK](pocket-arcade-release.apk) · [调试 APK](pocket-arcade-debug.apk) · [SHA-256 校验值](SHA256SUMS) · [开发者指引](docs/DEVELOPER_GUIDE.md)
+游戏安装包、项目结构和新游戏接入示例均可在仓库中查看。 [签名预发布 APK](pocket-arcade-release.apk) · [调试 APK](pocket-arcade-debug.apk) · [SHA-256 校验值](SHA256SUMS) · [开发者指引](docs/DEVELOPER_GUIDE.md)
 
-正式与调试 APK 的版本均为 **0.5.0**（Android `versionCode` 为 `7`）。正式包延续原签名与轮换后签名的签名历史，可用于覆盖已安装的兼容版本并保留存档。日常安装使用正式 APK。
+签名预发布 APK 为 **0.6.0-rc.1**（Android `versionCode` 为 `8`），沿用正式安装包的应用 ID 与签名历史。仓库中的历史调试 APK 为 **0.5.0**（`versionCode` 为 `7`）。稳定版可在 [GitHub Releases](https://github.com/XiaoYuTO233/Pocket-Arcade/releases) 获取。
 
 ## 2048 无限撤销版
 
@@ -72,11 +72,11 @@
 
 [萤火守夜开发文档](docs/games/lane-defense.md)
 
-## 海上疾行（开发分支）
+## 海上疾行
 
 横屏冲浪。无尽模式可避开礁石、收集道具并躲开海怪。在「切换模式」选择港湾或防波堤计时赛，或在之字形模式挑战连续通过检查门。拖动水面或使用方向键转向，触屏点「跳跃」「加速」，键盘用空格和 Shift。
 
-退出或切到后台会保存本局，回到游戏后可继续。无尽显示最高分、最远距离和累计表现。计时赛按赛道保存最佳用时，之字形保存最长连过数。每条赛道的续局互相独立。游戏与卡面资源随应用打包。此功能可在开发分支的大厅试玩，仓库根目录 APK 对应上方列出的 0.5.0 版本。
+退出或切到后台会保存本局，回到游戏后可继续。无尽显示最高分、最远距离和累计表现。计时赛按赛道保存最佳用时，之字形保存最长连过数。每条赛道的续局互相独立。游戏与卡面资源随应用打包。从 0.6.0-rc.1 的大厅进入海上疾行。
 
 [海上疾行开发文档](docs/games/ocean-rush.md)
 
