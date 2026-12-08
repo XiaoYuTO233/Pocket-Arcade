@@ -66,6 +66,7 @@ export function oceanRewardSlots(state: OceanRewardState, segment: OceanSegment)
 function intersectsRange(
   x0: number, x1: number, extentX: number, z0: number, z1: number, extentZ: number,
 ) {
+  if ((z0 > extentZ && z1 > extentZ) || (z0 < -extentZ && z1 < -extentZ)) return null
   const z = oceanAxisInterval(z0, z1, extentZ)
   if (!z || z.enter > 1 || z.leave < 0) return null
   const x = oceanAxisInterval(x0, x1, extentX)
@@ -87,6 +88,7 @@ function clearPickupPath(
 function attractCoin(coin: OceanPickup, player: OceanRound, obstacles: readonly OceanObstacle[]) {
   const dx = player.x - coin.x
   const dz = player.distance - coin.distance
+  if (Math.abs(dx) > rules.magnetRadius || Math.abs(dz) > rules.magnetRadius) return coin
   const distance = Math.hypot(dx, dz)
   if (distance > rules.magnetRadius || distance === 0 || !clearPickupPath(coin, player, obstacles)) return coin
   const portion = Math.min(1, rules.magnetSpeed * fixedStep / distance)

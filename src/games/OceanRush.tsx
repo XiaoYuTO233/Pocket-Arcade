@@ -8,6 +8,7 @@ import { bindOceanInput } from './ocean-rush/controller'
 import { idleOceanInput, newOceanRound, oceanScore } from './ocean-rush/engine'
 import { newOceanMonster } from './ocean-rush/monster'
 import { createOceanRenderer, oceanVisuals } from './ocean-rush/renderer'
+import { createOceanQuality } from './ocean-rush/quality'
 import { createOceanSession } from './ocean-rush/session'
 import type { OceanView } from './ocean-rush/session'
 import './ocean-rush/ocean-rush.css'
@@ -53,16 +54,26 @@ export function OceanRush({ game, storage, playSound, registerActiveRoundReset }
     const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
     const orientation = matchMedia(landscapeQuery)
     const listeners = new AbortController()
+    const quality = createOceanQuality()
+    let playingFrame = false
     let nativeActive = true
     let input: ReturnType<typeof bindOceanInput> | undefined
     const session = createOceanSession({
       storage, playSound, newSeed,
-      requestFrame: (handler) => window.requestAnimationFrame(handler),
+      requestFrame: (handler) => window.requestAnimationFrame((timestamp) => {
+        if (playingFrame && quality.observe(timestamp)) renderer.setQuality(quality.level)
+        handler(timestamp)
+      }),
       cancelFrame: (id) => window.cancelAnimationFrame(id),
       canPlay: () => orientation.matches && !document.hidden && nativeActive,
       takeInput: () => input?.take() ?? idleOceanInput,
       clearInput: () => input?.clear(),
-      onView: setView,
+      onView(next) {
+        const playing = next.phase === 'playing'
+        if (playingFrame !== playing) quality.resetClock()
+        playingFrame = playing
+        setView(next)
+      },
       onDraw({ sample, world, round, pulses }) {
         renderer.draw({
           distance: sample.distance, surferX: sample.x, lean: sample.lean, jump: sample.height,

@@ -3,15 +3,16 @@ import { test } from 'node:test'
 import { fixedStep, oceanGeneration as generation, oceanHitboxes, oceanMonster as rules, oceanPhysics as physics, oceanRewards } from '../src/games/ocean-rush/config'
 import { createOceanLoop } from '../src/games/ocean-rush/controller'
 import { idleOceanInput, newOceanRound, oceanScore } from '../src/games/ocean-rush/engine'
-import type { OceanInput, OceanObstacle } from '../src/games/ocean-rush/engine'
+import type { OceanObstacle } from '../src/games/ocean-rush/engine'
 import { oceanSound } from '../src/games/ocean-rush/effects'
 import { createOceanGenerator, nextOceanSegment } from '../src/games/ocean-rush/generation'
 import { advanceOceanMonster, findOceanEscape, newOceanMonster, oceanMonsterStrike } from '../src/games/ocean-rush/monster'
-import type { OceanEscape, OceanMonster } from '../src/games/ocean-rush/monster'
+import type { OceanMonster } from '../src/games/ocean-rush/monster'
 import { createOceanRewards, oceanRewardSlots } from '../src/games/ocean-rush/rewards'
 import type { OceanPickup } from '../src/games/ocean-rush/rewards'
 import { advanceOceanWorld, createOceanWorld } from '../src/games/ocean-rush/world'
 import type { OceanEvent } from '../src/games/ocean-rush/world'
+import { createOceanPilot } from './ocean-rush-pilot'
 
 const base = newOceanRound(42)
 const monster = newOceanMonster()
@@ -214,9 +215,7 @@ test('seeded stable and novice profiles exercise rewards and monster pressure af
     let fallback = 0
     let segmentCount = 0
     for (let seed = 1; seed <= 12; seed++) {
-      let steer = 0
-      let plan: OceanEscape | undefined
-      let warningStart = 0
+      const pilot = createOceanPilot(stable)
       let hazardInTutorial = false
       let latestSegment = -1
       const world = createOceanWorld(seed, (event) => {
@@ -230,28 +229,7 @@ test('seeded stable and novice profiles exercise rewards and monster pressure af
       })
       let round = newOceanRound(seed)
       while (round.health > 0 && round.distance < 1600) {
-        const enemy = world.monster
-        if (stable && enemy.phase === 'warning' && enemy.since !== warningStart) {
-          warningStart = enemy.since
-          plan = findOceanEscape(round, steer, world.obstacles)
-          assert.ok(plan)
-        }
-        const reaction = Math.round(generation.reactionSeconds / fixedStep)
-        const elapsed = round.tick - warningStart - reaction
-        const dodging = plan !== undefined && elapsed < plan.warningTicks + rules.lungeTicks
-        if (plan && dodging && elapsed >= 0) {
-          steer = elapsed < plan.steeringTicks ? plan.steer : 0
-        } else if (!dodging && round.tick % (stable ? generation.decisionTicks : generation.decisionTicks * 2) === 0) {
-          plan = undefined
-          const decisionDistance = round.distance - (stable ? 0 : 8)
-          const target = world.segments.find((segment) => segment.end > decisionDistance)?.targetX ?? 0
-          const stop = round.x + round.lateralSpeed * Math.abs(round.lateralSpeed) / (2 * physics.lateralBraking)
-          const delta = target - stop
-          const deadZone = stable ? .65 : 2.9
-          steer = Math.abs(delta) <= deadZone ? 0 : Math.sign(delta)
-        }
-        const input: OceanInput = { ...idleOceanInput, steer, boost: !stable && !dodging && round.tick % 1380 === 120 }
-        round = world.step(round, input)
+        round = world.step(round, pilot(round, world))
         for (const segment of world.segments) if (segment.index > latestSegment) {
           latestSegment = segment.index
           segmentCount++

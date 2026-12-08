@@ -4,6 +4,7 @@ import { paintOceanMonster, paintOceanPulse } from './effects'
 import { oceanObstacleX } from './engine'
 import type { OceanHazard } from './generation'
 import type { OceanPickup } from './rewards'
+import type { OceanQuality } from './quality'
 import type { OceanPulse } from './effects'
 import type { OceanMonster } from './monster'
 import { oceanCamera, project, viewDistance, waterWidth } from './projection'
@@ -22,15 +23,26 @@ export interface OceanVisual {
 export function oceanVisuals(
   obstacles: readonly OceanHazard[], pickups: readonly OceanPickup[], distance: number, tick: number,
 ): OceanVisual[] {
-  return [
-    ...obstacles.map((obstacle) => ({
-      kind: obstacle.kind, x: oceanObstacleX(obstacle, tick), depth: obstacle.distance - distance,
+  const result: OceanVisual[] = []
+  for (const obstacle of obstacles) {
+    const depth = obstacle.distance - distance
+    if (!inView(depth, obstacle.length)) continue
+    result.push({
+      kind: obstacle.kind, x: oceanObstacleX(obstacle, tick), depth,
       width: obstacle.width, length: obstacle.length,
       currentDirection: obstacle.kind === 'current' ? obstacle.direction : undefined,
       warning: distance >= obstacle.warningAt && obstacle.distance >= distance,
-    })),
-    ...pickups.map((pickup) => ({ kind: pickup.kind, x: pickup.x, depth: pickup.distance - distance })),
-  ]
+    })
+  }
+  for (const pickup of pickups) {
+    const depth = pickup.distance - distance
+    if (inView(depth)) result.push({ kind: pickup.kind, x: pickup.x, depth })
+  }
+  return result
+}
+
+function inView(depth: number, length = 0) {
+  return depth >= -length / 2 - .6 && depth <= viewDistance
 }
 
 export interface OceanFrame {
@@ -49,6 +61,12 @@ export interface OceanFrame {
   magnet?: boolean
 }
 
+const qualitySettings = {
+  full: { pixels: 2_100_000, dpr: 2, ripples: 76, foam: 12, glints: 10 },
+  balanced: { pixels: 1_200_000, dpr: 1.5, ripples: 48, foam: 8, glints: 6 },
+  low: { pixels: 620_000, dpr: 1.05, ripples: 24, foam: 4, glints: 2 },
+} as const
+
 const ripples = Array.from({ length: 76 }, (_, index) => ({
   x: ((index * 17.27) % 74) - 37,
   depth: (index * 7.29) % (viewDistance + 4),
@@ -56,7 +74,7 @@ const ripples = Array.from({ length: 76 }, (_, index) => ({
   bright: index % 4 === 0,
 }))
 
-function paintWake(ctx: CanvasRenderingContext2D, size: number, time: number, lean: number, reducedMotion: boolean) {
+function paintWake(ctx: CanvasRenderingContext2D, size: number, time: number, lean: number, particleCount: number) {
   ctx.save()
   ctx.scale(size / 100, size / 100)
   ctx.beginPath()
@@ -65,7 +83,7 @@ function paintWake(ctx: CanvasRenderingContext2D, size: number, time: number, le
   ctx.bezierCurveTo(-17, 37, 14, 26, 8, 0)
   ctx.fillStyle = 'rgba(183, 247, 237, .32)'
   ctx.fill()
-  for (let i = 0; i < (reducedMotion ? 4 : 12); i++) {
+  for (let i = 0; i < particleCount; i++) {
     const phase = (time * .9 + i / 12) % 1
     const sway = Math.sin(i * 3.8) * (3 + phase * 7)
     ctx.beginPath()
@@ -79,7 +97,7 @@ function paintWake(ctx: CanvasRenderingContext2D, size: number, time: number, le
   ctx.restore()
 }
 
-function paintWater(ctx: CanvasRenderingContext2D, camera: OceanCamera, distance: number) {
+function paintChannel(ctx: CanvasRenderingContext2D, camera: OceanCamera) {
   const { width, height, horizon } = camera
   ctx.save()
   ctx.beginPath()
@@ -101,8 +119,16 @@ function paintWater(ctx: CanvasRenderingContext2D, camera: OceanCamera, distance
     ctx.fill()
   }
 
+  ctx.restore()
+}
+
+function paintSeaSurface(
+  ctx: CanvasRenderingContext2D, camera: OceanCamera, distance: number, rippleCount: number, glintCount: number,
+) {
+  const { width, height, horizon } = camera
   const phase = distance % (viewDistance + 4)
-  for (const ripple of ripples) {
+  for (let i = 0; i < rippleCount; i++) {
+    const ripple = ripples[i]
     const depth = (ripple.depth - phase + viewDistance + 4) % (viewDistance + 4)
     const point = project(camera, ripple.x, depth)
     const radius = ripple.width * point.scale
@@ -122,7 +148,7 @@ function paintWater(ctx: CanvasRenderingContext2D, camera: OceanCamera, distance
   }
 
   // Sun glints are deliberately broken up across the moving surface.
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < glintCount; i++) {
     const fraction = ((i * 6.1 + distance * .16) % 61) / 61
     const radius = width * (.005 + fraction * .016)
     ctx.beginPath()
@@ -131,48 +157,79 @@ function paintWater(ctx: CanvasRenderingContext2D, camera: OceanCamera, distance
     ctx.fillStyle = `rgba(255,249,200,${.34 * (1 - fraction)})`
     ctx.fill()
   }
-  ctx.restore()
+}
+
+function paintBackdrop(ctx: CanvasRenderingContext2D, camera: OceanCamera) {
+  const { width, height, horizon } = camera
+  const sky = ctx.createLinearGradient(0, 0, 0, horizon + 25)
+  sky.addColorStop(0, '#6bc6da')
+  sky.addColorStop(.58, '#a2e1e5')
+  sky.addColorStop(1, '#e2f7d8')
+  ctx.fillStyle = sky
+  ctx.fillRect(0, 0, width, horizon + 1)
+  const sea = ctx.createLinearGradient(0, horizon, 0, height)
+  sea.addColorStop(0, '#8cd3cf')
+  sea.addColorStop(.25, '#48bec5')
+  sea.addColorStop(.64, '#219cb7')
+  sea.addColorStop(1, '#106a9c')
+  ctx.fillStyle = sea
+  ctx.fillRect(0, horizon, width, height - horizon)
+  paintCoast(ctx, camera)
+  paintChannel(ctx, camera)
 }
 
 export function createOceanRenderer(canvas: HTMLCanvasElement) {
   const ctx = canvas.getContext('2d', { alpha: false })
   if (!ctx) return null
+  const backdrop = canvas.ownerDocument.createElement('canvas')
+  const background = backdrop.getContext('2d', { alpha: false })
 
   let camera = oceanCamera(1, 1)
-  let sky: CanvasGradient | undefined
-  let sea: CanvasGradient | undefined
+  let ready = false
+  let deviceRatio = 1
+  let quality: OceanQuality = 'full'
+
+  function fitCanvas(surface: HTMLCanvasElement, context: CanvasRenderingContext2D, ratio: number) {
+    surface.width = Math.max(1, Math.round(camera.width * ratio))
+    surface.height = Math.max(1, Math.round(camera.height * ratio))
+    context.setTransform(surface.width / camera.width, 0, 0, surface.height / camera.height, 0, 0)
+  }
+
+  const fitForeground = () => {
+    const settings = qualitySettings[quality]
+    fitCanvas(canvas, ctx, Math.min(deviceRatio, settings.dpr, Math.sqrt(settings.pixels / (camera.width * camera.height))))
+  }
 
   return {
     resize(width: number, height: number, dpr: number) {
-      if (width <= 0 || height <= 0) return
-      const pixelRatio = Math.min(dpr, 2, Math.sqrt(2_100_000 / (width * height)))
-      canvas.width = Math.max(1, Math.round(width * pixelRatio))
-      canvas.height = Math.max(1, Math.round(height * pixelRatio))
-      ctx.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0)
+      if (width <= 0 || height <= 0 || (ready && width === camera.width && height === camera.height && dpr === deviceRatio)) return
       camera = oceanCamera(width, height)
-      sky = ctx.createLinearGradient(0, 0, 0, camera.horizon + 25)
-      sky.addColorStop(0, '#6bc6da')
-      sky.addColorStop(.58, '#a2e1e5')
-      sky.addColorStop(1, '#e2f7d8')
-      sea = ctx.createLinearGradient(0, camera.horizon, 0, height)
-      sea.addColorStop(0, '#8cd3cf')
-      sea.addColorStop(.25, '#48bec5')
-      sea.addColorStop(.64, '#219cb7')
-      sea.addColorStop(1, '#106a9c')
+      deviceRatio = dpr
+      fitForeground()
+      if (background) {
+        fitCanvas(backdrop, background, Math.min(1, Math.sqrt(450_000 / (width * height))))
+        paintBackdrop(background, camera)
+      }
+      ready = true
+    },
+
+    setQuality(next: OceanQuality) {
+      if (next === quality) return
+      quality = next
+      if (ready) fitForeground()
     },
 
     draw(frame: OceanFrame) {
-      if (!sky || !sea) return
-      const { width, height, horizon } = camera
-      ctx.fillStyle = sky
-      ctx.fillRect(0, 0, width, horizon + 1)
-      ctx.fillStyle = sea
-      ctx.fillRect(0, horizon, width, height - horizon)
-      paintCoast(ctx, camera)
-      paintWater(ctx, camera, frame.distance)
+      if (!ready) return
+      const { width, height } = camera
+      const settings = qualitySettings[quality]
+      if (background) ctx.drawImage(backdrop, 0, 0, width, height)
+      else paintBackdrop(ctx, camera)
+      paintSeaSurface(ctx, camera, frame.distance,
+        frame.reducedMotion ? Math.min(32, settings.ripples) : settings.ripples, settings.glints)
 
       const visible = frame.objects
-        .filter((item) => item.depth >= -(item.length ?? 0) / 2 - .6 && item.depth <= viewDistance)
+        .filter((item) => inView(item.depth, item.length))
         .sort((a, b) => b.depth - a.depth)
       for (const item of visible) {
         if (item.kind !== 'current' || !item.width || !item.length) continue
@@ -201,12 +258,12 @@ export function createOceanRenderer(canvas: HTMLCanvasElement) {
       }
 
       if (frame.monster) paintOceanMonster(ctx, camera, frame.monster, frame.tick, frame.reducedMotion)
-      for (const pulse of frame.pulses ?? []) paintOceanPulse(ctx, camera, pulse, frame.distance, frame.tick, frame.reducedMotion)
+      for (const pulse of frame.pulses ?? []) paintOceanPulse(ctx, camera, pulse, frame.distance, frame.tick, frame.reducedMotion || quality === 'low')
       const surfer = project(camera, frame.surferX, 0)
       const surferSize = Math.max(49, Math.min(126, height * .25))
       ctx.save()
       ctx.translate(surfer.x, surfer.y)
-      paintWake(ctx, surferSize, frame.time, frame.lean, frame.reducedMotion)
+      paintWake(ctx, surferSize, frame.time, frame.lean, frame.reducedMotion ? 4 : settings.foam)
       if (frame.hit) {
         ctx.beginPath()
         ctx.ellipse(0, 0, surferSize * .31, surferSize * .11, 0, 0, Math.PI * 2)

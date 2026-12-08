@@ -1,4 +1,4 @@
-import { moveOcean, resolveOceanDamage } from './engine'
+import { keepOceanHitIds, moveOcean, resolveOceanDamage } from './engine'
 import type { OceanInput, OceanObstacle, OceanRound } from './engine'
 import { createOceanCourse } from './generation'
 import type { OceanCourseState } from './generation'
@@ -74,11 +74,17 @@ export function createOceanWorld(
     snapshot(): OceanWorldState { return { course: course.snapshot(), rewards: { ...rewards }, pickups, monster } },
     step(round: OceanRound, input: Readonly<OceanInput>) {
       if (round.health === 0) return round
+      const published = course.obstacles
       const obstacles = course.update(round.distance)
-      const next = advanceOceanWorld(round, input, obstacles, { pickups, monster }, emit && ((event) => emit(event, round.tick + 1)))
+      const hitIds = obstacles === published ? round.hitIds : keepOceanHitIds(round.hitIds, obstacles, monster.serial)
+      const current = hitIds === round.hitIds ? round : { ...round, hitIds }
+      const next = advanceOceanWorld(current, input, obstacles, { pickups, monster }, emit && ((event) => emit(event, round.tick + 1)))
       pickups = next.pickups
+      const encounterChanged = monster.serial !== next.monster.serial
       monster = next.monster
-      return next.round
+      if (!encounterChanged) return next.round
+      const activeHits = keepOceanHitIds(next.round.hitIds, obstacles, monster.serial)
+      return activeHits === next.round.hitIds ? next.round : { ...next.round, hitIds: activeHits }
     },
   }
 }

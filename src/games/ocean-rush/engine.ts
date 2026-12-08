@@ -107,9 +107,11 @@ function touchesObstacle(
   jumpVelocity: number,
   margin: number,
 ) {
-  const longitudinal = oceanAxisInterval(
-    start.distance - obstacle.distance, end.distance - obstacle.distance, halfLength + obstacle.length / 2,
-  )
+  const startDepth = start.distance - obstacle.distance
+  const endDepth = end.distance - obstacle.distance
+  const depthExtent = halfLength + obstacle.length / 2
+  if (startDepth > depthExtent || endDepth < -depthExtent) return false
+  const longitudinal = oceanAxisInterval(startDepth, endDepth, depthExtent)
   if (!longitudinal || longitudinal.enter > 1 || longitudinal.leave < 0) return false
   const lateral = oceanAxisInterval(
     start.x - oceanObstacleX(obstacle, start.tick), end.x - oceanObstacleX(obstacle, end.tick),
@@ -241,4 +243,13 @@ export function stepOcean(
 ): OceanRound {
   if (round.health === 0) return round
   return resolveOceanDamage(round, moveOcean(round, input, obstacles, options), obstacles, options?.horizontalMargin)
+}
+
+export function keepOceanHitIds(
+  hitIds: readonly number[], obstacles: readonly OceanObstacle[], monsterSerial: number,
+): readonly number[] {
+  if (hitIds.length === 0) return hitIds
+  const active = new Set(obstacles.map(({ id }) => id))
+  const seen = hitIds.filter((id) => id === -monsterSerial || active.has(id))
+  return seen.length === hitIds.length ? hitIds : seen
 }

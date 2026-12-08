@@ -1,6 +1,6 @@
 import type { GameStorage, JsonValue } from '../../services/storage'
 import { fixedStep, oceanGeneration as generation, oceanPhysics as physics, oceanRewards } from './config'
-import { oceanScore } from './engine'
+import { keepOceanHitIds, oceanScore } from './engine'
 import type { OceanRound } from './engine'
 import { validateOceanLayout } from './generation'
 import type { OceanHazard, OceanSegment } from './generation'
@@ -129,9 +129,8 @@ export function readOceanCheckpoint(storage: GameStorage): OceanCheckpoint | und
 }
 
 export function saveOceanCheckpoint(storage: GameStorage, { round, world }: OceanCheckpoint) {
-  const activeIds = new Set(world.course.segments.flatMap(({ obstacles }) => obstacles.map(({ id }) => id)))
-  if (world.monster.serial > 0) activeIds.add(-world.monster.serial)
-  const activeRound = { ...round, hitIds: round.hitIds.filter((id) => activeIds.has(id)) }
+  const hitIds = keepOceanHitIds(round.hitIds, world.course.segments.flatMap(({ obstacles }) => obstacles), world.monster.serial)
+  const activeRound = { ...round, hitIds }
   const entry = { ...version, phase: 'active', round: activeRound, world }
   if (new TextEncoder().encode(JSON.stringify(entry)).length > maxCheckpointBytes) return
   storage.setSetting(roundKey, entry as unknown as JsonValue)
