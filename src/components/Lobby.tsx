@@ -44,6 +44,7 @@ export function Lobby({ onOpenGame }: LobbyProps) {
               <li key={game.id}>
                 <a
                   className="game-card group"
+                  data-game={game.id}
                   data-color={game.color ?? 'purple'}
                   href={gameHash(game.id)}
                   aria-label={game.title}

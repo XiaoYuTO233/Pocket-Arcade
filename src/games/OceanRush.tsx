@@ -140,18 +140,20 @@ export function OceanRush({ game, storage, playSound, registerActiveRoundReset }
         <span>生命 <strong>{round.health}</strong></span>
         <span>航速 <strong>{round.speed.toFixed(1)}</strong> m/s</span>
       </div>
-      <div className="ocean-game__effects" hidden={!active}>
-        {dangerText[monster.phase] && <strong className="ocean-game__danger" role="status">{dangerText[monster.phase]}</strong>}
-        {round.shield && <span>护盾</span>}
-        {pickupBoost > 0 && <span>拾取加速 {pickupBoost}s</span>}
-        {magnet > 0 && <span>磁铁 {magnet}s</span>}
-      </div>
-      <div className="ocean-game__controls" hidden={!active}>
-        <button type="button" ref={jump} disabled={!active}><ArrowUp size={19} aria-hidden />跳跃</button>
-        <button type="button" ref={boost} disabled={!active || boostCooldown > 0}>
-          <Zap size={18} aria-hidden />加速{boostCooldown > 0 ? ` ${boostCooldown}s` : ''}
-        </button>
-        <button type="button" aria-label="暂停游戏" onClick={() => sessionRef.current?.suspend()}><CirclePause size={22} aria-hidden /></button>
+      <div className="ocean-game__deck" hidden={!active}>
+        <div className="ocean-game__effects">
+          {dangerText[monster.phase] && <strong className="ocean-game__danger" role="status">{dangerText[monster.phase]}</strong>}
+          {round.shield && <span>护盾</span>}
+          {pickupBoost > 0 && <span>拾取加速 {pickupBoost}s</span>}
+          {magnet > 0 && <span>磁铁 {magnet}s</span>}
+        </div>
+        <div className="ocean-game__controls">
+          <button type="button" ref={jump} disabled={!active}><ArrowUp size={19} aria-hidden />跳跃</button>
+          <button type="button" ref={boost} disabled={!active || boostCooldown > 0}>
+            <Zap size={18} aria-hidden />加速{boostCooldown > 0 ? ` ${boostCooldown}s` : ''}
+          </button>
+          <button type="button" aria-label="暂停游戏" onClick={() => sessionRef.current?.suspend()}><CirclePause size={22} aria-hidden /></button>
+        </div>
       </div>
       {(!landscape || !playing) && (
         <div className="ocean-game__overlay">
@@ -181,7 +183,7 @@ export function OceanRush({ game, storage, playSound, registerActiveRoundReset }
               <>
                 <Icon size={30} aria-hidden />
                 <h1>{game.title} <small>无尽模式</small></h1>
-                <p>拖动水面或按方向键转向，空格跳跃，Shift 加速。</p>
+                <p>拖动水面转向，用按钮跳跃和加速。键盘可用方向键、空格和 Shift。</p>
                 <button type="button" onClick={start}><Play size={17} aria-hidden />开始游戏</button>
               </>
             )}

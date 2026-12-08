@@ -72,6 +72,14 @@
 
 [萤火守夜开发文档](docs/games/lane-defense.md)
 
+## 海上疾行（开发分支）
+
+横屏无尽冲浪。避开礁石，跳过浮木，收集金币和道具，留意海怪冲刺前的警戒带。拖动水面或使用方向键转向，触屏点「跳跃」「加速」，键盘用空格和 Shift。
+
+退出或切到后台会保存本局，回到游戏后可继续。准备页和结算页显示最高分、最远距离及累计表现。游戏与卡面资源随应用打包。此功能可在开发分支的大厅试玩，仓库根目录 APK 对应上方列出的 0.5.0 版本。
+
+[海上疾行开发文档](docs/games/ocean-rush.md)
+
 ## 本地开发
 
 使用 Node.js 20.19+ 或 22.12+。
@@ -93,7 +101,7 @@ npm ci
 npm run android:apk
 ```
 
-调试 APK 生成于 `android/app/build/outputs/apk/debug/app-debug.apk`。首次构建需要下载 npm 和 Gradle 依赖，应用运行时使用 APK 内的资源。应用默认竖屏，进入萤火守夜切换横屏。系统返回键在游戏页返回大厅。
+调试 APK 生成于 `android/app/build/outputs/apk/debug/app-debug.apk`。首次构建需要下载 npm 和 Gradle 依赖，应用运行时使用 APK 内的资源。应用默认竖屏，进入萤火守夜或海上疾行切换横屏。系统返回键在游戏页返回大厅。
 
 调试包使用旧签名：通过环境变量提供 `POCKET_ARCADE_KEYSTORE`（PKCS#12 文件路径）、`POCKET_ARCADE_STORE_PASSWORD`、`POCKET_ARCADE_KEY_ALIAS` 和 `POCKET_ARCADE_KEY_PASSWORD`。未提供时使用本机默认调试签名。正式包另外需要 `POCKET_ARCADE_RELEASE_KEYSTORE`、`POCKET_ARCADE_RELEASE_STORE_PASSWORD`、`POCKET_ARCADE_RELEASE_KEY_ALIAS` 和 `POCKET_ARCADE_RELEASE_KEY_PASSWORD`；运行 `npm run android:release` 会用新旧密钥和 `signing/lineage.bin` 签名并验证 `android/app/build/outputs/apk/release/app-release.apk`。需要配置 `ANDROID_HOME` 或 `APKSIGNER`。旧设备会按 Android 的签名轮换兼容机制验证旧签名；迁移到新签名的设备可能无法再覆盖安装仅使用旧签名的调试包。密钥和密码不要提交到仓库。
 
@@ -110,7 +118,7 @@ src/
 │   ├── registry.ts     # 游戏注册表
 │   └── *.tsx           # 游戏组件与共用占位页
 ├── services/           # 本地存储、音效合成、导航
-└── assets/             # 本地像素插图
+└── assets/             # 本地插图
 android/                # Capacitor Android 工程
 public/licenses/        # 随应用分发的依赖许可
 ```

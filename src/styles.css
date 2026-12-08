@@ -417,6 +417,16 @@ img {
   pointer-events: none;
 }
 
+.game-card[data-game="ocean-rush"] .card-art img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 53%;
+  image-rendering: auto;
+}
+
 .card-body {
   position: relative;
   display: grid;
