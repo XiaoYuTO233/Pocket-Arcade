@@ -25,14 +25,15 @@ export function advanceOceanWorld(
   obstacles: readonly OceanObstacle[],
   scene: OceanContacts,
   emit?: (event: OceanEvent) => void,
+  monsterEnabled = true,
 ) {
   if (round.health === 0) return { round, pickups: scene.pickups, monster: scene.monster }
   const moved = moveOcean(round, input, obstacles)
   // The escape starts at the end of this step, with any new effect already available.
   const collected = collectOceanPickups(round, moved, scene.pickups, obstacles)
-  const strike = oceanMonsterStrike(scene.monster)
+  const strike = monsterEnabled ? oceanMonsterStrike(scene.monster) : undefined
   const after = resolveOceanDamage(round, collected.round, obstacles, 0, strike)
-  const monster = after.health > 0 ? advanceOceanMonster(scene.monster, after, input.steer, obstacles) : scene.monster
+  const monster = monsterEnabled && after.health > 0 ? advanceOceanMonster(scene.monster, after, input.steer, obstacles) : scene.monster
 
   if (emit) {
     const { x, distance } = after

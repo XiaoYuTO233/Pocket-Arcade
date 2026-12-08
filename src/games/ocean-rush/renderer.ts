@@ -1,3 +1,4 @@
+import type { OceanCourseMark } from './modes'
 import { paintCoast, paintObject, paintSurfer, paintWarning } from './art'
 import type { OceanObjectKind } from './art'
 import { paintOceanMonster, paintOceanPulse } from './effects'
@@ -59,6 +60,8 @@ export interface OceanFrame {
   pulses?: readonly OceanPulse[]
   shield?: boolean
   magnet?: boolean
+  markers?: readonly OceanCourseMark[]
+  activeGate?: number
 }
 
 const qualitySettings = {
@@ -178,6 +181,50 @@ function paintBackdrop(ctx: CanvasRenderingContext2D, camera: OceanCamera) {
   paintChannel(ctx, camera)
 }
 
+function paintCourseMarks(ctx: CanvasRenderingContext2D, camera: OceanCamera, frame: OceanFrame) {
+  if (!frame.markers) return
+  for (let index = frame.markers.length - 1; index >= 0; index--) {
+    const mark = frame.markers[index]
+    const depth = mark.distance - frame.distance
+    if (depth < -0.6 || depth > viewDistance) continue
+    const left = project(camera, mark.x - mark.width / 2, depth)
+    const right = project(camera, mark.x + mark.width / 2, depth)
+    const width = right.x - left.x
+    const height = Math.max(12, left.scale * 4)
+    ctx.save()
+    ctx.lineCap = 'round'
+    ctx.lineWidth = Math.max(2, height / 8)
+    if (mark.kind === 'finish') {
+      const cells = 12
+      for (let cell = 0; cell < cells; cell++) {
+        ctx.fillStyle = cell % 2 === 0 ? '#fff8da' : '#19394a'
+        ctx.fillRect(left.x + width * cell / cells, left.y - 4, width / cells + 0.4, 8)
+      }
+    } else {
+      ctx.globalAlpha = index === frame.activeGate ? 1 : 0.5
+      ctx.strokeStyle = index === frame.activeGate ? '#fbe38b' : '#ccf8ed'
+      ctx.beginPath()
+      ctx.moveTo(left.x, left.y)
+      ctx.lineTo(right.x, right.y)
+      ctx.stroke()
+    }
+    ctx.fillStyle = '#ffe38d'
+    for (const post of [left, right]) {
+      ctx.strokeStyle = '#f8ffea'
+      ctx.beginPath()
+      ctx.moveTo(post.x, post.y)
+      ctx.lineTo(post.x, post.y - height)
+      ctx.stroke()
+      ctx.beginPath()
+      ctx.moveTo(post.x, post.y - height)
+      ctx.lineTo(post.x + height * (post === left ? 0.55 : -0.55), post.y - height * 0.83)
+      ctx.lineTo(post.x, post.y - height * 0.66)
+      ctx.fill()
+    }
+    ctx.restore()
+  }
+}
+
 export function createOceanRenderer(canvas: HTMLCanvasElement) {
   const ctx = canvas.getContext('2d', { alpha: false })
   if (!ctx) return null
@@ -228,6 +275,7 @@ export function createOceanRenderer(canvas: HTMLCanvasElement) {
       paintSeaSurface(ctx, camera, frame.distance,
         frame.reducedMotion ? Math.min(32, settings.ripples) : settings.ripples, settings.glints)
 
+      paintCourseMarks(ctx, camera, frame)
       const visible = frame.objects
         .filter((item) => inView(item.depth, item.length))
         .sort((a, b) => b.depth - a.depth)

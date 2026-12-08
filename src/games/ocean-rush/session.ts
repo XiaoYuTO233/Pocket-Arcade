@@ -1,11 +1,15 @@
 import type { SoundEffect } from '../../services/audio'
 import type { GameStorage } from '../../services/storage'
+import { createOceanChallenge } from './challenge'
+import type { OceanChallengeView } from './challenge'
 import { oceanPhysics } from './config'
 import { createOceanLoop, oceanFrameLimitMs } from './controller'
 import { oceanSound, pulseTicks } from './effects'
 import type { OceanPulse } from './effects'
 import { newOceanRound } from './engine'
 import type { OceanInput, OceanRound } from './engine'
+import type { OceanHazard } from './generation'
+import type { OceanChallengeId, OceanCourseMark } from './modes'
 import { clearSavedOceanRound, readOceanCheckpoint, readOceanRecords, reserveOceanRound, saveOceanCheckpoint, settleOceanRound } from './storage'
 import type { OceanRecords } from './storage'
 import { createOceanWorld } from './world'
@@ -19,11 +23,16 @@ export interface OceanView {
   round: OceanRound
   monster: ReturnType<typeof createOceanWorld>['monster']
   records: OceanRecords
+  challenge?: OceanChallengeView
 }
 
 export interface OceanScene {
   sample: ReturnType<ReturnType<typeof createOceanLoop>['sample']>
-  world: ReturnType<typeof createOceanWorld>
+  world: Pick<ReturnType<typeof createOceanWorld>, 'pickups' | 'monster'> & {
+    obstacles: readonly OceanHazard[]
+    markers?: readonly OceanCourseMark[]
+    activeGate?: number
+  }
   round: OceanRound
   pulses: readonly OceanPulse[]
 }
@@ -39,6 +48,7 @@ interface OceanSessionOptions {
   onView: (view: OceanView) => void
   onDraw: (scene: OceanScene) => void
   newSeed: () => number
+  challenge?: OceanChallengeId
 }
 
 const countdownMs = 3000
@@ -46,13 +56,37 @@ const pauseAfterFrameGapMs = 1000
 const checkpointTicks = 5 * oceanPhysics.ticksPerSecond
 const hudTicks = oceanPhysics.ticksPerSecond / 10
 
-export function createOceanSession(options: OceanSessionOptions) {
-  const { storage, playSound, requestFrame, cancelFrame, canPlay, takeInput, clearInput, onView, onDraw, newSeed } = options
+function createEndlessSession(
+  storage: GameStorage, newSeed: () => number, feedback: (event: OceanEvent, tick: number) => void,
+) {
   const saved = readOceanCheckpoint(storage)
   const initial = saved?.round ?? newOceanRound(newSeed())
-  let phase: OceanPhase = saved ? 'paused' : 'ready'
   let records = readOceanRecords(storage)
-  let roundSeq = saved?.roundSeq
+  let world = createOceanWorld(initial.seed, feedback, saved?.world)
+  return {
+    saved, initial,
+    get world() { return world },
+    newRound() {
+      const round = newOceanRound(newSeed())
+      world = createOceanWorld(round.seed, feedback)
+      return round
+    },
+    reserve() { return reserveOceanRound(storage) },
+    save(roundSeq: number, round: OceanRound) { saveOceanCheckpoint(storage, { roundSeq, round, world: world.snapshot() }) },
+    clear(roundSeq: number) { clearSavedOceanRound(storage, roundSeq) },
+    isFinished(round: OceanRound) { return round.health === 0 },
+    finish(roundSeq: number, round: OceanRound) { records = settleOceanRound(storage, roundSeq, round) },
+    view() { return { records } },
+  }
+}
+
+export function createOceanSession(options: OceanSessionOptions) {
+  const { storage, playSound, requestFrame, cancelFrame, canPlay, takeInput, clearInput, onView, onDraw, newSeed } = options
+  const mode = options.challenge ? createOceanChallenge(storage, options.challenge, feedback, playSound)
+    : createEndlessSession(storage, newSeed, feedback)
+  const initial = mode.initial
+  let phase: OceanPhase = mode.saved ? 'paused' : 'ready'
+  let roundSeq = mode.saved?.roundSeq
   let frameId: number | undefined
   let disposed = false
   let countdown: number | undefined
@@ -69,18 +103,17 @@ export function createOceanSession(options: OceanSessionOptions) {
     importantEvent ||= event.kind === 'hit' || event.kind === 'block' || (event.kind === 'pickup' && event.reward !== 'coin')
   }
 
-  let world = createOceanWorld(initial.seed, feedback, saved?.world)
-  const loop = createOceanLoop(initial, (round, input) => world.step(round, input))
+  const loop = createOceanLoop(initial, (round, input) => mode.world.step(round, input))
 
   function view(): OceanView {
-    return { phase, countdown, round: loop.round, monster: world.monster, records }
+    return { phase, countdown, round: loop.round, monster: mode.world.monster, ...mode.view(loop.round) }
   }
 
   function draw() {
     if (disposed) return
     const sample = loop.sample()
     pulses = pulses.filter(({ tick }) => sample.tick - tick < pulseTicks)
-    onDraw({ sample, round: loop.round, world, pulses })
+    onDraw({ sample, round: loop.round, world: mode.world, pulses })
   }
 
   function publish() {
@@ -90,7 +123,7 @@ export function createOceanSession(options: OceanSessionOptions) {
   }
 
   function checkpoint() {
-    if (roundSeq !== undefined) saveOceanCheckpoint(storage, { roundSeq, round: loop.round, world: world.snapshot() })
+    if (roundSeq !== undefined) mode.save(roundSeq, loop.round)
     lastSaveTick = loop.round.tick
     importantEvent = false
   }
@@ -140,9 +173,9 @@ export function createOceanSession(options: OceanSessionOptions) {
       }
     } else {
       loop.frame(timestamp, takeInput)
-      if (loop.round.health === 0) {
+      if (mode.isFinished(loop.round)) {
         stopClock()
-        if (roundSeq !== undefined) records = settleOceanRound(storage, roundSeq, loop.round)
+        if (roundSeq !== undefined) mode.finish(roundSeq, loop.round)
         phase = 'finished'
         publish()
         return
@@ -158,7 +191,7 @@ export function createOceanSession(options: OceanSessionOptions) {
   function startOrResume() {
     if (disposed || !canPlay() || (phase !== 'ready' && phase !== 'paused')) return
     stopClock()
-    roundSeq ??= reserveOceanRound(storage)
+    roundSeq ??= mode.reserve()
     phase = 'countdown'
     countdown = 3
     checkpoint()
@@ -179,11 +212,9 @@ export function createOceanSession(options: OceanSessionOptions) {
     restart() {
       if (disposed) return
       stopClock()
-      if (roundSeq !== undefined) clearSavedOceanRound(storage, roundSeq)
+      if (roundSeq !== undefined) mode.clear(roundSeq)
       roundSeq = undefined
-      const round = newOceanRound(newSeed())
-      world = createOceanWorld(round.seed, feedback)
-      loop.reset(round)
+      loop.reset(mode.newRound())
       pulses = []
       importantEvent = false
       lastSaveTick = 0

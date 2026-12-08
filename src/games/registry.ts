@@ -19,7 +19,7 @@ import { LaneDefense } from './LaneDefense'
 import { clearSavedDefenseRound } from './lane-defense/storage'
 import { VolcanoRunner } from './VolcanoRunner'
 import { OceanRush } from './OceanRush'
-import { clearSavedOceanRound } from './ocean-rush/storage'
+import { clearActiveOceanRound } from './ocean-rush/challenge'
 import { clearSavedRunner } from './runner/storage'
 import type { GameModule } from './types'
 
@@ -32,5 +32,5 @@ export const gameRegistry: readonly GameModule[] = [
   { id: 'happy-match', title: '开心消消乐', description: '交换水果连消，挑战十二道关卡', icon: Cherry, component: HappyMatch, clearSavedRound: clearSavedMatchRound, hasLevels: true, category: '三消闯关', color: 'green' },
   { id: 'volcano-runner', title: '火山小跑龙', description: '跳过岩块裂缝，俯身穿过石拱', icon: Footprints, component: VolcanoRunner, clearSavedRound: clearSavedRunner, hasLevels: false, category: '跑酷挑战', color: 'amber' },
   { id: 'lane-defense', title: '萤火守夜', description: '夜林布阵，守住苔灯营地', icon: Shield, component: LaneDefense, clearSavedRound: clearSavedDefenseRound, hasLevels: true, category: '分路塔防', color: 'purple', artwork: fireflyArtwork, orientation: 'landscape' },
-  { id: 'ocean-rush', title: '海上疾行', description: '横屏无尽冲浪，跳过浮木，沿途拾取金币并甩开海怪', icon: Waves, component: OceanRush, clearSavedRound: clearSavedOceanRound, hasLevels: false, category: '跑酷挑战', color: 'blue', artwork: oceanArtwork, orientation: 'landscape' },
+  { id: 'ocean-rush', title: '海上疾行', description: '横屏冲浪，挑战无尽、计时赛和之字形', icon: Waves, component: OceanRush, clearSavedRound: clearActiveOceanRound, hasLevels: false, category: '跑酷挑战', color: 'blue', artwork: oceanArtwork, orientation: 'landscape' },
 ]

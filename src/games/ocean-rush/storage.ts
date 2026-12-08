@@ -49,7 +49,7 @@ export interface OceanCheckpoint {
   world: OceanWorldState
 }
 
-function record(value: unknown): value is Record<string, unknown> {
+export function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
@@ -57,11 +57,11 @@ function numberBetween(value: unknown, min: number, max: number): value is numbe
   return typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max
 }
 
-function integerBetween(value: unknown, min = 0, max = Number.MAX_SAFE_INTEGER): value is number {
+export function integerBetween(value: unknown, min = 0, max = Number.MAX_SAFE_INTEGER): value is number {
   return numberBetween(value, min, max) && Number.isSafeInteger(value)
 }
 
-function validRound(value: unknown): value is OceanRound {
+export function validOceanRound(value: unknown): value is OceanRound {
   if (!record(value) || !integerBetween(value.seed, 0, 0xffffffff) || !integerBetween(value.tick)
     || !numberBetween(value.distance, 0, value.tick * maxAdvance + 0.001)
     || !numberBetween(value.x, -channelEdge, channelEdge)
@@ -127,7 +127,7 @@ function validWorld(value: unknown, round: OceanRound): value is OceanWorldState
   if (!integerBetween(rng, 0, 0xffffffff) || !integerBetween(ordinal, 1) || !numberBetween(prunedAt, 0, round.distance)
     || !Array.isArray(segments) || segments.length === 0 || segments.length > 12
     || !segments.every((segment) => validSegment(segment, ordinal))
-    || !record(witness) || !validRound(witness.round) || witness.round.seed !== round.seed
+    || !record(witness) || !validOceanRound(witness.round) || witness.round.seed !== round.seed
     || !integerBetween(witness.reactAt, 0, witness.round.tick) || witness.steer !== 0
     || !integerBetween(rewards.rng, 0, 0xffffffff)) return false
   const tail = segments.at(-1) as OceanSegment
@@ -211,7 +211,7 @@ export function readOceanCheckpoint(storage: GameStorage): OceanCheckpoint | und
     }
     if (roundSeq === undefined && integerBetween(entry.score)) storage.saveHighScore(entry.score)
   }
-  if (entry?.phase === 'active' && validRound(entry.round) && validWorld(entry.world, entry.round)) {
+  if (entry?.phase === 'active' && validOceanRound(entry.round) && validWorld(entry.world, entry.round)) {
     if (roundSeq === undefined) {
       const checkpoint = { roundSeq: reserveOceanRound(storage), round: entry.round, world: entry.world }
       saveOceanCheckpoint(storage, checkpoint)

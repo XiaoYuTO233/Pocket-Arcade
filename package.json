@@ -12,7 +12,7 @@
     "verify:match3": "node --import tsx scripts/match3.test.ts",
     "verify:runner": "node --import tsx scripts/runner.test.ts && node --import tsx scripts/runner-storage.test.ts && node --import tsx scripts/runner-controller.test.ts",
     "verify:lane-defense": "node --import tsx scripts/lane-defense.test.ts",
-    "verify:ocean-rush": "node --import tsx scripts/ocean-rush.test.ts && node --import tsx scripts/ocean-rush-generation.test.ts && node --import tsx scripts/ocean-rush-world.test.ts && node --import tsx scripts/ocean-rush-session.test.ts && node --import tsx scripts/ocean-rush-performance.test.ts",
+    "verify:ocean-rush": "node --import tsx scripts/ocean-rush.test.ts && node --import tsx scripts/ocean-rush-generation.test.ts && node --import tsx scripts/ocean-rush-world.test.ts && node --import tsx scripts/ocean-rush-session.test.ts && node --import tsx scripts/ocean-rush-performance.test.ts && node --import tsx scripts/ocean-rush-modes.test.ts",
     "verify:ocean-rush:generation": "node --import tsx scripts/ocean-rush-generation.test.ts",
     "build": "npm run typecheck && vite build",
     "preview": "vite preview",
